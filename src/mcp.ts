@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AliasMinter } from "./aliases.js";
 import type { Config, PreviewSuccess, SourceConfig } from "./types.js";
 import { CLAUDE_SESSIONS_PREFIX } from "./config.js";
+import { renderAgentDoc } from "./docs.js";
 import {
   isServedFile,
   listFiles,
@@ -54,16 +55,12 @@ export function createMcpServer(
     (s) => s.prefix === CLAUDE_SESSIONS_PREFIX,
   )?.root;
 
-  const instructions = [
-    "local-artifacts is a local preview host. It serves Markdown (Mermaid diagrams rendered and validated) and HTML pages (mockups, designs, reports, Claude Code Artifact pages) to a browser, with live reload. Multi-file HTML works: CSS, JS, images, fonts and JSON beside the page are served too, and a fragment page with no doctype is wrapped into standards mode, as claude.ai does at publish time.",
-    "Workflow: write the file to disk, then call `preview` with its absolute path and open or share the `url` it returns. `url` is a short link to the file's directory; `fullUrl` is the same page at its full path. Editing the file reloads the open page; for HTML, so does editing anything in its directory.",
-    `Previewable directories: ${sourceListDescription()}.` +
-      (sessionsRoot === undefined
-        ? ""
-        : ` Also the Claude Code session tree ${sessionsRoot}, which holds every session's scratchpad. Pass scratchpad paths exactly as Claude Code prints them.`),
-    "Prefer this over publishing with the Artifact tool when the page should stay local and private, the file should stay on disk, you want live reload while iterating, or the page is not ready to publish. `window.claude.*` runtime capabilities are not available here.",
-    `Viewer: ${viewerUrl()}`,
-  ].join("\n\n");
+  const instructions = renderAgentDoc({
+    kind: "mcp",
+    directories: visibleSources.map((s) => s.root),
+    sessionsRoot,
+    viewerUrl: viewerUrl(),
+  });
 
   const server = new Server(
     { name: "local-artifacts", version: "0.1.0" },

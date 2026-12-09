@@ -20,6 +20,11 @@ const DEFAULT_SOURCES: SourceConfig[] = [
   { prefix: "temp", root: "/tmp/local-artifacts" },
 ];
 
+/** The visible default roots as written, `~` unexpanded, so the text names no one machine. */
+export function defaultVisibleRoots(): string[] {
+  return DEFAULT_SOURCES.filter((s) => !s.hidden).map((s) => s.root);
+}
+
 /**
  * Claude Code's per-user session tree, which holds every session's
  * scratchpad and so every Artifact page written before publishing. Spelled

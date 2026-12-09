@@ -16,6 +16,7 @@
     "test": "vitest run",
     "preflight": "pnpm typecheck && pnpm test && pnpm build && ./scripts/stamp-preflight.sh",
     "stress": "tsx scripts/stress-renderer.ts",
+    "render:skill": "tsx scripts/render-skill.ts",
     "postinstall": "playwright install chromium"
   },
   "keywords": [
