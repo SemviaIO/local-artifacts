@@ -124,6 +124,9 @@ export function parseCommand(argv: readonly string[]): Parsed {
       return { kind: "run", invocation: { verb: "list" } };
     case "serve": {
       const { port, host, tailscale } = values;
+      if (typeof port === "string" && !(/^\d+$/.test(port) && Number(port) <= 65535)) {
+        return { kind: "refused", text: usageOf(word) };
+      }
       return {
         kind: "run",
         invocation: {
