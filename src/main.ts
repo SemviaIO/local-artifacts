@@ -22,7 +22,7 @@ async function main(): Promise<number> {
     return 0;
   }
   const endpoint = endpointOf(await readListenAddress());
-  return runClient(invocation, endpoint, process.stdout, process.stderr);
+  return runClient(invocation, endpoint, { out: process.stdout, err: process.stderr });
 }
 
 main().then(

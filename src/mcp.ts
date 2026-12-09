@@ -10,8 +10,8 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { AliasMinter } from "./aliases.js";
-import type { Config, PreviewSuccess, SourceConfig } from "./types.js";
-import { CLAUDE_SESSIONS_PREFIX } from "./config.js";
+import { TOOL, type Config, type PreviewSuccess, type SourceConfig } from "./types.js";
+import { CLAUDE_SESSIONS_PREFIX, originOf, visibleSources } from "./config.js";
 import { renderAgentDoc } from "./docs.js";
 import {
   isServedFile,
@@ -33,21 +33,14 @@ export function createMcpServer(
   renderer: ValidatingRenderer,
   aliases: AliasMinter,
 ): Server {
-  const baseUrl = `http://${config.host}:${config.port}`;
+  const baseUrl = originOf(config);
 
   function viewerUrl(): string {
     return (config.tailscaleUrl ?? baseUrl).replace(/\/+$/, "");
   }
 
-  // Visible sources are surfaced in tool descriptions and `list_paths`.
-  // Hidden sources are excluded from these discovery surfaces, except the
-  // built-in session tree below, but remain resolvable via `preview` when
-  // given an absolute path under them.
-  const visibleSources = config.sources.filter((s) => !s.hidden);
-
-  function sourceListDescription(): string {
-    return visibleSources.map((s) => s.root).join(", ");
-  }
+  const advertised = visibleSources(config.sources);
+  const directories = advertised.map((s) => s.root);
 
   // The built-in session tree is the one hidden source named in discovery
   // text: nothing else tells an agent its scratchpad is previewable.
@@ -57,7 +50,7 @@ export function createMcpServer(
 
   const instructions = renderAgentDoc({
     kind: "mcp",
-    directories: visibleSources.map((s) => s.root),
+    directories,
     sessionsRoot,
     viewerUrl: viewerUrl(),
   });
@@ -71,7 +64,7 @@ export function createMcpServer(
     return {
       content: [{
         type: "text",
-        text: `Path is not within any configured source directory. Configured directories: ${sourceListDescription()}`,
+        text: `Path is not within any configured source directory. Configured directories: ${directories.join(", ")}`,
       }],
       isError: true,
     };
@@ -80,9 +73,9 @@ export function createMcpServer(
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       {
-        name: "preview",
+        name: TOOL.preview,
         description:
-          `Preview a local Markdown, Mermaid, or HTML file (mockups, designs, reports, Claude Code Artifact pages) in the browser: returns "url", a short viewer link, and "fullUrl", the same page at its full path; both live-reload on edit. HTML (.html) returns immediately; its sibling CSS, JS, images and fonts are served, and a fragment with no doctype is wrapped into standards mode. Markdown (.md) is rendered first and its Mermaid diagrams validated — on failure you get an error with details instead of a URL, so fix the file and call again. Directories: ${sourceListDescription()}${sessionsRoot === undefined ? "" : `, and Claude Code session scratchpads under ${sessionsRoot}`}. Viewer: ${viewerUrl()}`,
+          `Preview a local Markdown, Mermaid, or HTML file (mockups, designs, reports, Claude Code Artifact pages) in the browser: returns "url", a short viewer link, and "fullUrl", the same page at its full path; both live-reload on edit. HTML (.html) returns immediately; its sibling CSS, JS, images and fonts are served, and a fragment with no doctype is wrapped into standards mode. Markdown (.md) is rendered first and its Mermaid diagrams validated — on failure you get an error with details instead of a URL, so fix the file and call again. Directories: ${directories.join(", ")}${sessionsRoot === undefined ? "" : `, and Claude Code session scratchpads under ${sessionsRoot}`}. Viewer: ${viewerUrl()}`,
         inputSchema: {
           type: "object" as const,
           properties: {
@@ -99,7 +92,7 @@ export function createMcpServer(
         },
       },
       {
-        name: "list_paths",
+        name: TOOL.listPaths,
         description:
           "List the Markdown and HTML pages (.md, .html) ready to preview at the top level of each advertised directory, as absolute filesystem paths grouped by directory. Pass one to `preview` for its URL.",
         inputSchema: {
@@ -118,7 +111,7 @@ export function createMcpServer(
     const { name, arguments: args } = request.params;
 
     switch (name) {
-      case "preview": {
+      case TOOL.preview: {
         const filePath = String(args?.path ?? "");
         if (!path.isAbsolute(filePath)) {
           return {
@@ -207,9 +200,9 @@ export function createMcpServer(
         };
       }
 
-      case "list_paths": {
+      case TOOL.listPaths: {
         const sections: string[] = [];
-        for (const source of visibleSources) {
+        for (const source of advertised) {
           // listFiles now returns dir entries too; this tool's contract
           // is "all hosted files… as absolute paths", so filter to files
           // only. Recursing into subdirectories is a follow-up.

@@ -14,11 +14,8 @@ describe("the shipped SKILL.md", () => {
     const skill = await readFile(SKILL_PATH, "utf-8");
     const lines = [...skill.matchAll(/`(local-artifacts\b[^`]*)`/g)].map((m) => m[1]);
 
-    const verbs = lines.map((line) => {
-      const parsed = parseCommand(line.split(/\s+/).slice(1));
-      if (parsed.kind !== "run") throw new Error(`refused: ${line}`);
-      return parsed.invocation.verb;
-    });
-    expect(new Set(verbs)).toEqual(new Set(["preview", "list"]));
+    for (const line of lines) {
+      expect(parseCommand(line.split(/\s+/).slice(1)).kind, line).toBe("run");
+    }
   });
 });

@@ -5,7 +5,7 @@ import os from "node:os";
 import { promisify } from "node:util";
 
 import { AliasTable } from "./aliases.js";
-import { loadConfig, SHORT_LINKS_PATH, type ServeFlags } from "./config.js";
+import { loadConfig, originOf, SHORT_LINKS_PATH, type ServeFlags } from "./config.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { Renderer } from "./renderer.js";
 import { createApp } from "./server.js";
@@ -35,12 +35,9 @@ export async function serve(flags: ServeFlags): Promise<void> {
 
   await app.listen({ port: config.port, host: config.host });
 
-  console.log(
-    `local-artifacts running at http://${config.host}:${config.port}/`,
-  );
-  console.log(
-    `MCP endpoint: http://${config.host}:${config.port}/mcp`,
-  );
+  const origin = originOf(config);
+  console.log(`local-artifacts running at ${origin}/`);
+  console.log(`MCP endpoint: ${origin}/mcp`);
   for (const source of config.sources) {
     const tag = source.hidden ? " (hidden)" : "";
     console.log(`  ${source.prefix} → ${source.root}${tag}`);
@@ -61,16 +58,14 @@ export async function serve(flags: ServeFlags): Promise<void> {
     }
   }
 
-  // Renderer uses Playwright to visit the server's own viewer pages.
-  // Must use local URL (not Tailscale) since Playwright runs on the same machine.
-  renderer = new Renderer(`http://${config.host}:${config.port}`);
+  // Playwright runs on this machine, so it takes the local origin, not the tailnet one.
+  renderer = new Renderer(origin);
   console.log("Playwright renderer ready");
 }
 
 /** The tailnet URL of this machine, or undefined when Tailscale is not up. */
 async function resolveTailscaleUrl(): Promise<string | undefined> {
   try {
-    // Find the Tailscale IP from network interfaces (CGNAT range 100.64.0.0/10)
     const tailscaleIp = findTailscaleIp();
     if (!tailscaleIp) {
       console.warn("Warning: No Tailscale interface found. Continuing without Tailscale.");

@@ -20,9 +20,14 @@ const DEFAULT_SOURCES: SourceConfig[] = [
   { prefix: "temp", root: "/tmp/local-artifacts" },
 ];
 
+/** The sources an agent is told about; hidden ones still resolve by absolute path. */
+export function visibleSources(sources: readonly SourceConfig[]): SourceConfig[] {
+  return sources.filter((s) => !s.hidden);
+}
+
 /** The visible default roots as written, `~` unexpanded, so the text names no one machine. */
 export function defaultVisibleRoots(): string[] {
-  return DEFAULT_SOURCES.filter((s) => !s.hidden).map((s) => s.root);
+  return visibleSources(DEFAULT_SOURCES).map((s) => s.root);
 }
 
 /**
@@ -206,6 +211,12 @@ export interface ServeFlags {
 export interface ListenAddress {
   host: string;
   port: number;
+}
+
+/** The HTTP origin that reaches a server listening at `address`. */
+export function originOf({ host, port }: ListenAddress): string {
+  const literal = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `http://${literal}:${port}`;
 }
 
 function listenAddressOf(raw: RawConfig | undefined): ListenAddress {

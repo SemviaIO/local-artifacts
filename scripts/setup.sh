@@ -5,10 +5,10 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 echo "Installing dependencies..."
-npm install
+pnpm install
 
 echo "Building..."
-npm run build
+pnpm build
 
 echo "Configuring git hooks..."
 git config core.hooksPath .githooks

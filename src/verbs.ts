@@ -1,6 +1,7 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
 import type { ServeFlags } from "./config.js";
+import { TOOL } from "./types.js";
 
 export const PROGRAM = "local-artifacts";
 
@@ -20,13 +21,13 @@ export const VERBS = {
   preview: {
     summary:
       "Print the viewer URL of a .md or .html file. For .md, Mermaid errors print instead of a URL.",
-    tool: "preview",
+    tool: TOOL.preview,
     positionals: ["abs-path"],
     flags: {},
   },
   list: {
     summary: "Print the .md and .html pages ready to preview, by directory.",
-    tool: "list_paths",
+    tool: TOOL.listPaths,
     positionals: [],
     flags: {},
   },
@@ -83,6 +84,45 @@ function isVerb(word: string): word is VerbName {
   return Object.hasOwn(VERBS, word);
 }
 
+type FlagValues<V extends VerbName> = {
+  -readonly [K in keyof (typeof VERBS)[V]["flags"]]?: (typeof VERBS)[V]["flags"][K] extends {
+    type: "string";
+  }
+    ? string
+    : boolean;
+};
+
+interface VerbArgs<V extends VerbName> {
+  values: FlagValues<V>;
+  positionals: string[];
+}
+
+/** The flags and positionals the row of `verb` accepts, or undefined when the words do not fit it. */
+function argsOf<V extends VerbName>(verb: V, words: readonly string[]): VerbArgs<V> | undefined {
+  const row: VerbRow = VERBS[verb];
+  const options: ParseArgsOptionsConfig = Object.fromEntries(
+    Object.entries(row.flags).map(([name, flag]) => [name, { type: flag.type, short: flag.short }]),
+  );
+  try {
+    const { values, positionals } = parseArgs({
+      args: [...words],
+      options,
+      allowPositionals: true,
+      strict: true,
+    });
+    return positionals.length === row.positionals.length
+      ? { values: values as FlagValues<V>, positionals }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function portOf(text: string | undefined): number | undefined | "invalid" {
+  if (text === undefined) return undefined;
+  return /^\d+$/.test(text) && Number(text) <= 65535 ? Number(text) : "invalid";
+}
+
 /** Turn the words after the program name into an invocation, or into the text to print instead. */
 export function parseCommand(argv: readonly string[]): Parsed {
   const [word, ...rest] = argv;
@@ -96,46 +136,23 @@ export function parseCommand(argv: readonly string[]): Parsed {
   if (rest.includes("--help")) {
     return { kind: "help", text: helpOf(word) };
   }
-
-  const row: VerbRow = VERBS[word];
-  const options: ParseArgsOptionsConfig = Object.fromEntries(
-    Object.entries(row.flags).map(([name, flag]) => [name, { type: flag.type, short: flag.short }]),
-  );
-  let values: Record<string, string | boolean | undefined>;
-  let positionals: string[];
-  try {
-    ({ values, positionals } = parseArgs({
-      args: [...rest],
-      options,
-      allowPositionals: true,
-      strict: true,
-    }) as { values: Record<string, string | boolean | undefined>; positionals: string[] });
-  } catch {
-    return { kind: "refused", text: usageOf(word) };
-  }
-  if (positionals.length !== row.positionals.length) {
-    return { kind: "refused", text: usageOf(word) };
-  }
+  const refused: Parsed = { kind: "refused", text: usageOf(word) };
 
   switch (word) {
-    case "preview":
-      return { kind: "run", invocation: { verb: "preview", path: positionals[0] } };
+    case "preview": {
+      const args = argsOf(word, rest);
+      return args
+        ? { kind: "run", invocation: { verb: "preview", path: args.positionals[0] } }
+        : refused;
+    }
     case "list":
-      return { kind: "run", invocation: { verb: "list" } };
+      return argsOf(word, rest) ? { kind: "run", invocation: { verb: "list" } } : refused;
     case "serve": {
-      const { port, host, tailscale } = values;
-      if (typeof port === "string" && !(/^\d+$/.test(port) && Number(port) <= 65535)) {
-        return { kind: "refused", text: usageOf(word) };
-      }
-      return {
-        kind: "run",
-        invocation: {
-          verb: "serve",
-          port: typeof port === "string" ? Number(port) : undefined,
-          host: typeof host === "string" ? host : undefined,
-          tailscale: typeof tailscale === "boolean" ? tailscale : undefined,
-        },
-      };
+      const args = argsOf(word, rest);
+      const port = portOf(args?.values.port);
+      if (args === undefined || port === "invalid") return refused;
+      const { host, tailscale } = args.values;
+      return { kind: "run", invocation: { verb: "serve", port, host, tailscale } };
     }
   }
 }

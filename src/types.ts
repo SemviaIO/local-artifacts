@@ -61,6 +61,12 @@ export interface Config {
 }
 
 /** What `preview` answers on success, as JSON text in the tool result. */
+/** The MCP tools the server registers, by the name a client calls. */
+export const TOOL = {
+  preview: "preview",
+  listPaths: "list_paths",
+} as const;
+
 export interface PreviewSuccess {
   status: "ok";
   /** Short link to the page: `<viewer>/s/<id>/<name>`. */

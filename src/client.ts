@@ -3,20 +3,29 @@ import type { Writable } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-import type { ListenAddress } from "./config.js";
-import type { PreviewSuccess } from "./types.js";
+import { originOf, type ListenAddress } from "./config.js";
 import { PROGRAM, VERBS, type Invocation } from "./verbs.js";
 
 export type ClientInvocation = Exclude<Invocation, { verb: "serve" }>;
 
-export function endpointOf({ host, port }: ListenAddress): URL {
-  const literal = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-  return new URL(`http://${literal}:${port}/mcp`);
+export function endpointOf(address: ListenAddress): URL {
+  return new URL(`${originOf(address)}/mcp`);
 }
 
 function textOf(result: Record<string, unknown>): string {
   const blocks = result.content as { type: string; text?: string }[] | undefined;
   return blocks?.find((b) => b.type === "text")?.text ?? "";
+}
+
+function previewUrl(text: string): string | undefined {
+  try {
+    const answer: unknown = JSON.parse(text);
+    return typeof answer === "object" && answer !== null && "url" in answer && typeof answer.url === "string"
+      ? answer.url
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function causeCode(error: unknown): string | undefined {
@@ -40,8 +49,7 @@ function transportFailure(endpoint: URL, error: unknown): string {
 export async function runClient(
   invocation: ClientInvocation,
   endpoint: URL,
-  out: Writable,
-  err: Writable,
+  { out, err }: { out: Writable; err: Writable },
 ): Promise<number> {
   const client = new Client({ name: PROGRAM, version: "0.1.0" });
   try {
@@ -55,8 +63,11 @@ export async function runClient(
       err.write(`${text}\n`);
       return 1;
     }
-    const answer =
-      invocation.verb === "preview" ? (JSON.parse(text) as PreviewSuccess).url : text;
+    const answer = invocation.verb === "preview" ? previewUrl(text) : text;
+    if (answer === undefined) {
+      err.write(`${PROGRAM} at ${endpoint.origin} answered without a URL: ${text}\n`);
+      return 1;
+    }
     out.write(`${answer}\n`);
     return 0;
   } catch (error: unknown) {
