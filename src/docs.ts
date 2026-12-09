@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
 
 import { defaultVisibleRoots } from "./config.js";
+import { PROGRAM } from "./manifest.js";
 import { OPERATIONS, type OperationName } from "./operations.js";
-import { callLine, PROGRAM } from "./verbs.js";
+import { callLine } from "./verbs.js";
 
 /** Who reads the agent doc, and what that reader can be told. */
 export type Door =
@@ -34,10 +35,10 @@ function workflow(door: Door): string {
 }
 
 function directories(door: Door): string {
-  const listed = `Previewable directories: ${door.directories.join(", ")}.`;
   if (door.kind === "command") {
-    return `${listed} Also Claude Code session scratchpads: pass their paths exactly as Claude Code prints them. ${call(door, "list")} prints the pages ready to preview.`;
+    return `Previewable directories by default: ${door.directories.join(", ")}. Also Claude Code session scratchpads: pass their paths exactly as Claude Code prints them. ${call(door, "list")} prints the directories this server serves, each with the pages ready to preview.`;
   }
+  const listed = `Previewable directories: ${door.directories.join(", ")}.`;
   return door.sessionsRoot === undefined
     ? listed
     : `${listed} Also the Claude Code session tree ${door.sessionsRoot}, which holds every session's scratchpad. Pass scratchpad paths exactly as Claude Code prints them.`;
@@ -62,7 +63,7 @@ export const SKILL_PATH = fileURLToPath(
 /** The Agent Skills `SKILL.md` that teaches the command, for any machine. */
 export function renderSkill(): string {
   const door: Door = { kind: "command", directories: defaultVisibleRoots() };
-  const description = `Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under ${door.directories.join(" or ")}, then run \`${callLine("preview")}\`. Use it to show the user a plan, diagram, mockup or report, or a page that should stay local instead of being published as an Artifact.`;
+  const description = `Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under a served directory (by default ${door.directories.join(" or ")}), then run \`${callLine("preview")}\`. Use it to show the user a plan, diagram, mockup or report, or a page that should stay local instead of being published as an Artifact.`;
   return `---
 name: ${PROGRAM}
 description: ${JSON.stringify(description)}

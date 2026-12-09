@@ -1,5 +1,6 @@
 import { endpointOf, runClient } from "./client.js";
 import { CONFIG_PATH, readListenAddress } from "./config.js";
+import { PROGRAM } from "./manifest.js";
 import { parseCommand } from "./verbs.js";
 
 async function main(): Promise<number> {
@@ -21,7 +22,17 @@ async function main(): Promise<number> {
     await serve(invocation.flags);
     return 0;
   }
-  const server = { endpoint: endpointOf(await readListenAddress()), configPath: CONFIG_PATH };
+  let endpoint: URL;
+  try {
+    endpoint = endpointOf(await readListenAddress());
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    process.stderr.write(
+      `${PROGRAM} cannot read the server address from ${CONFIG_PATH}: ${reason}. The file must be JSON, with \`port\` a number and \`host\` a hostname.\n`,
+    );
+    return 1;
+  }
+  const server = { endpoint, configPath: CONFIG_PATH };
   return runClient(invocation, server, { out: process.stdout, err: process.stderr });
 }
 

@@ -9,9 +9,14 @@ import { loadConfig, MCP_PATH, originOf, SHORT_LINKS_PATH } from "./config.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { Renderer } from "./renderer.js";
 import { createApp } from "./server.js";
-import { PROGRAM, type ServeFlags } from "./verbs.js";
+import { PROGRAM } from "./manifest.js";
+import type { ServeFlags } from "./verbs.js";
 
 const execFileAsync = promisify(execFile);
+
+// The renderer, and so every `/mcp` call, waits on `tailscale serve`, which can
+// hang under launchd with no GUI/XPC session.
+const TAILSCALE_SERVE_TIMEOUT_MS = 10_000;
 
 /**
  * launchd's PATH is bare (/usr/bin:/bin:/usr/sbin:/sbin), so the `tailscale`
@@ -106,7 +111,9 @@ async function ensureServeProxy(port: number): Promise<void> {
     return;
   }
   try {
-    await execFileAsync(bin, ["serve", "--bg", "--https=443", `http://127.0.0.1:${port}`]);
+    await execFileAsync(bin, ["serve", "--bg", "--https=443", `http://127.0.0.1:${port}`], {
+      timeout: TAILSCALE_SERVE_TIMEOUT_MS,
+    });
     console.log(`Tailscale serve: tailnet :443 → http://127.0.0.1:${port}`);
   } catch (error: unknown) {
     console.warn("Warning: `tailscale serve` failed:", String(error));

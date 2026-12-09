@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import type { AliasResolver } from "./aliases.js";
 import { ALIAS_NAMESPACE } from "./config.js";
 import type { Config, SourceRoute } from "./types.js";
-import { PROGRAM } from "./verbs.js";
+import { PROGRAM } from "./manifest.js";
 import {
   assetContentType,
   readSourceBytes,

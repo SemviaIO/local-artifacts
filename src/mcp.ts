@@ -12,15 +12,17 @@ import type { AliasMinter } from "./aliases.js";
 import type { Config } from "./types.js";
 import { CLAUDE_SESSIONS_PREFIX, MCP_PATH, originOf, visibleSources } from "./config.js";
 import { renderAgentDoc, TOOL_DESCRIPTIONS, type Door } from "./docs.js";
+import { PROGRAM, VERSION } from "./manifest.js";
 import { createImplementations, type ValidatingRenderer } from "./handlers.js";
 import {
   OPERATIONS,
   operationNames,
+  type Answers,
   type ArgumentsOf,
   type Implementations,
   type OperationName,
+  type OutputKind,
 } from "./operations.js";
-import { PROGRAM, VERSION } from "./verbs.js";
 
 function inputSchemaOf(operation: OperationName) {
   const parameters: Readonly<Record<string, { description: string }>> =
@@ -38,6 +40,16 @@ function inputSchemaOf(operation: OperationName) {
   };
 }
 
+/** The success text that carries an answer of each output kind. */
+const ANSWER_TEXT: { readonly [K in OutputKind]: (answer: Answers[K]) => string } = {
+  text: (answer) => answer,
+  link: (answer) => JSON.stringify(answer),
+};
+
+function answerText<K extends OutputKind>(kind: K, answer: Answers[K]): string {
+  return ANSWER_TEXT[kind](answer);
+}
+
 function refusal(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
@@ -47,16 +59,14 @@ async function callOperation<O extends OperationName>(
   implementations: Implementations,
   args: Record<string, unknown> | undefined,
 ): Promise<CallToolResult> {
-  // A missing argument reaches the implementation as "", so its refusal
-  // ("Path must be absolute") is what an MCP client sees.
+  // The SDK does not check arguments against the input schema, so a missing
+  // one reaches the implementation as "" and gets the implementation's refusal.
   const values = Object.fromEntries(
     Object.keys(OPERATIONS[operation].parameters).map((name) => [name, String(args?.[name] ?? "")]),
   ) as ArgumentsOf<O>;
   const outcome = await implementations[operation](values);
   if (!outcome.ok) return refusal(outcome.refusal);
-  const { answer } = outcome;
-  const text = typeof answer === "string" ? answer : JSON.stringify(answer);
-  return { content: [{ type: "text", text }] };
+  return { content: [{ type: "text", text: answerText(OPERATIONS[operation].output, outcome.answer) }] };
 }
 
 export function createMcpServer(

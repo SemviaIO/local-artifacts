@@ -137,6 +137,31 @@ describe("the command with no server", () => {
   });
 });
 
+describe("the command while the server starts", () => {
+  it("says the server is starting up", async () => {
+    const tableDir = await mkdtemp(path.join(os.tmpdir(), "local-artifacts-client-table-"));
+    const config: Config = { sources: [], port: 0, host: "127.0.0.1", tailscale: false };
+    const aliases = await AliasTable.load(path.join(tableDir, "short-links.json"), config.sources);
+    const app = createApp(config, aliases);
+    registerMcpRoutes(app, config, aliases, () => undefined);
+    await app.listen({ port: 0, host: config.host });
+    const { port } = app.server.address() as net.AddressInfo;
+
+    try {
+      const result = await command(["list"], new URL(`http://127.0.0.1:${port}/mcp`));
+
+      expect(result).toEqual({
+        code: 1,
+        out: "",
+        err: `local-artifacts at http://127.0.0.1:${port} is still starting up. Run the command again in a few seconds.\n`,
+      });
+    } finally {
+      await app.close();
+      await rm(tableDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("a refused call", () => {
   it.each([[["preview"]], [["preview", "/a.md", "/b.md"]], [["preview", "-x", "/a.md"]]])(
     "prints the usage line for %j",

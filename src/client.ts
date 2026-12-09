@@ -1,13 +1,17 @@
 import type { Writable } from "node:stream";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  StreamableHTTPClientTransport,
+  StreamableHTTPError,
+} from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { MCP_PATH, originOf, type ListenAddress } from "./config.js";
-import { OPERATIONS, type OperationName } from "./operations.js";
+import { PROGRAM, VERSION } from "./manifest.js";
+import { OPERATIONS, type OperationName, type OutputKind } from "./operations.js";
 import type { PreviewSuccess } from "./types.js";
-import { bareCallLine, PROGRAM, VERSION, type Invocation } from "./verbs.js";
+import { bareCallLine, type Invocation } from "./verbs.js";
 
 export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
 
@@ -27,22 +31,26 @@ function textOf(result: CallToolResult): string {
 }
 
 /**
- * What the command prints from an operation's success text, or undefined when
- * the text is not the answer the operation declares. The running server can
- * be another build than the command, so a `link` answer is checked, not trusted.
+ * What the command prints from the success text of each output kind, or
+ * undefined when the text is not an answer of that kind. The running server
+ * can be another build than the command, so a `link` answer is checked, not trusted.
  */
-function printedAnswer(operation: OperationName, text: string): string | undefined {
-  if (OPERATIONS[operation].output === "text") return text;
-  let answer: Partial<Record<keyof PreviewSuccess, unknown>>;
-  try {
-    answer = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  return answer?.status === "ok" && typeof answer.url === "string" && typeof answer.fullUrl === "string"
-    ? answer.url
-    : undefined;
-}
+const PRINTED_ANSWER: { readonly [K in OutputKind]: (text: string) => string | undefined } = {
+  text: (text) => text,
+  link: (text) => {
+    let answer: Partial<Record<keyof PreviewSuccess, unknown>>;
+    try {
+      answer = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+    return answer?.status === "ok" &&
+      typeof answer.url === "string" &&
+      typeof answer.fullUrl === "string"
+      ? answer.url
+      : undefined;
+  },
+};
 
 function causeCode(error: unknown): string | undefined {
   for (let e: unknown = error; e instanceof Error; e = e.cause) {
@@ -54,6 +62,9 @@ function causeCode(error: unknown): string | undefined {
 function transportFailure({ endpoint, configPath }: ServerLocation, error: unknown): string {
   if (causeCode(error) === "ECONNREFUSED") {
     return `${PROGRAM} is not running at ${endpoint.origin}. The command looks for it at the host and port in ${configPath}, or at the defaults where that file sets none. Start it with \`${bareCallLine("serve")}\`, which runs in the foreground until stopped.`;
+  }
+  if (error instanceof StreamableHTTPError && error.code === 503) {
+    return `${PROGRAM} at ${endpoint.origin} is still starting up. Run the command again in a few seconds.`;
   }
   return `${PROGRAM} at ${endpoint.origin} failed: ${error instanceof Error ? error.message : String(error)}`;
 }
@@ -80,7 +91,7 @@ export async function runClient(
       err.write(`${text}\n`);
       return 1;
     }
-    const answer = printedAnswer(verb, text);
+    const answer = PRINTED_ANSWER[OPERATIONS[verb].output](text);
     if (answer === undefined) {
       err.write(`${PROGRAM} at ${server.endpoint.origin} sent an answer it cannot read: ${text}\n`);
       return 1;

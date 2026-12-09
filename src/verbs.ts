@@ -1,19 +1,7 @@
-import { readFileSync } from "node:fs";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
+import { PROGRAM } from "./manifest.js";
 import { isOperation, OPERATIONS, operationNames, type OperationName } from "./operations.js";
-
-// Read at run time: `rootDir` keeps a JSON import of the manifest out of the
-// build, and a bundler define does not reach tsx or vitest. Every runner loads
-// this module one directory below the manifest.
-const manifest: { name: string; version: string } = JSON.parse(
-  readFileSync(new URL("../package.json", import.meta.url), "utf-8"),
-);
-
-export const PROGRAM = manifest.name;
-
-/** The version the server and the command report to each other over MCP. */
-export const VERSION = manifest.version;
 
 /** What a flag's value is, once read from its word. */
 interface FlagValues {
@@ -63,28 +51,28 @@ export type Parsed =
   | { kind: "help"; text: string }
   | { kind: "refused"; text: string };
 
-function parametersOf(verb: VerbName): readonly string[] {
-  return verb === "serve" ? [] : Object.keys(OPERATIONS[verb].parameters);
+/** What the command line of a verb holds: its positional parameters and its flags. */
+interface Declaration {
+  summary: string;
+  parameters: Readonly<Record<string, { placeholder: string }>>;
+  flags: Readonly<Record<string, Flag>>;
 }
 
-function placeholdersOf(verb: VerbName): string[] {
-  if (verb === "serve") return [];
-  const parameters: Readonly<Record<string, { placeholder: string }>> = OPERATIONS[verb].parameters;
-  return Object.values(parameters).map((p) => `<${p.placeholder}>`);
-}
-
-function flagsOf(verb: VerbName): Readonly<Record<string, Flag>> {
-  return verb === "serve" ? SERVE.flags : {};
+function declarationOf(verb: VerbName): Declaration {
+  return verb === "serve" ? { ...SERVE, parameters: {} } : { ...OPERATIONS[verb], flags: {} };
 }
 
 /** The command line that runs `verb` with no optional flag. */
 export function bareCallLine(verb: VerbName): string {
-  return [PROGRAM, verb, ...placeholdersOf(verb)].join(" ");
+  const placeholders = Object.values(declarationOf(verb).parameters).map(
+    (p) => `<${p.placeholder}>`,
+  );
+  return [PROGRAM, verb, ...placeholders].join(" ");
 }
 
 /** The exact command line a verb accepts, as an agent should type it. */
 export function callLine(verb: VerbName): string {
-  const flags = Object.entries(flagsOf(verb)).map(([name, flag]) =>
+  const flags = Object.entries(declarationOf(verb).flags).map(([name, flag]) =>
     flag.kind === "switch" ? `[--${name}]` : `[--${name} <${flag.placeholder}>]`,
   );
   return [bareCallLine(verb), ...flags].join(" ");
@@ -100,8 +88,7 @@ function usageOfAll(): string {
 }
 
 function helpOf(verb: VerbName): string {
-  const summary = verb === "serve" ? SERVE.summary : OPERATIONS[verb].summary;
-  return `${callLine(verb)}\n${summary}`;
+  return `${callLine(verb)}\n${declarationOf(verb).summary}`;
 }
 
 function isVerb(word: string): word is VerbName {
@@ -115,8 +102,9 @@ interface VerbArgs {
 
 /** The flags and positionals `verb` accepts, or undefined when the words do not fit it. */
 function argsOf(verb: VerbName, words: readonly string[]): VerbArgs | undefined {
+  const { parameters, flags } = declarationOf(verb);
   const options: ParseArgsOptionsConfig = Object.fromEntries(
-    Object.entries(flagsOf(verb)).map(([name, flag]) => [
+    Object.entries(flags).map(([name, flag]) => [
       name,
       { type: flag.kind === "switch" ? "boolean" : "string", short: flag.short },
     ]),
@@ -128,7 +116,7 @@ function argsOf(verb: VerbName, words: readonly string[]): VerbArgs | undefined 
       allowPositionals: true,
       strict: true,
     });
-    return positionals.length === parametersOf(verb).length
+    return positionals.length === Object.keys(parameters).length
       ? { values, positionals }
       : undefined;
   } catch {
@@ -172,7 +160,7 @@ export function parseCommand(argv: readonly string[]): Parsed {
   const args = argsOf(word, rest);
   if (args === undefined) return refused;
   const toolArguments = Object.fromEntries(
-    parametersOf(word).map((name, i) => [name, args.positionals[i]]),
+    Object.keys(declarationOf(word).parameters).map((name, i) => [name, args.positionals[i]]),
   );
   return { kind: "run", invocation: { verb: word, arguments: toolArguments } };
 }

@@ -7,12 +7,12 @@ interface Parameter {
 }
 
 /** What an operation answers, and so how the answer crosses the wire. */
-interface Answers {
+export interface Answers {
   text: string;
   link: PreviewSuccess;
 }
 
-type OutputKind = keyof Answers;
+export type OutputKind = keyof Answers;
 
 interface OperationRow {
   /** The MCP tool name. */
