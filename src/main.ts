@@ -1,5 +1,5 @@
 import { endpointOf, runClient } from "./client.js";
-import { readListenAddress } from "./config.js";
+import { CONFIG_PATH, readListenAddress } from "./config.js";
 import { parseCommand } from "./verbs.js";
 
 async function main(): Promise<number> {
@@ -21,8 +21,8 @@ async function main(): Promise<number> {
     await serve(invocation.flags);
     return 0;
   }
-  const endpoint = endpointOf(await readListenAddress());
-  return runClient(invocation, endpoint, { out: process.stdout, err: process.stderr });
+  const server = { endpoint: endpointOf(await readListenAddress()), configPath: CONFIG_PATH };
+  return runClient(invocation, server, { out: process.stdout, err: process.stderr });
 }
 
 main().then(

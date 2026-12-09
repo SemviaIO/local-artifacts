@@ -40,7 +40,8 @@ async function command(argv: string[], endpoint: URL) {
   const invocation = parsed.invocation;
   const out = sink();
   const err = sink();
-  const code = await runClient(invocation, endpoint, { out: out.stream, err: err.stream });
+  const server = { endpoint, configPath: "/home/someone/.config/local-artifacts/config.json" };
+  const code = await runClient(invocation, server, { out: out.stream, err: err.stream });
   return { code, out: out.text(), err: err.text() };
 }
 
@@ -121,7 +122,7 @@ describe("the command and MCP", () => {
 });
 
 describe("the command with no server", () => {
-  it("says the server is not running and how to start it", async () => {
+  it("says the server is not running, where its address came from, and how to start it", async () => {
     const probe = net.createServer();
     await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
     const { port } = probe.address() as net.AddressInfo;
@@ -131,7 +132,7 @@ describe("the command with no server", () => {
 
     expect(result.code).not.toBe(0);
     expect(result.err).toBe(
-      `local-artifacts is not running at http://127.0.0.1:${port}. Start it with \`local-artifacts serve\`, which runs in the foreground until stopped.\n`,
+      `local-artifacts is not running at http://127.0.0.1:${port}, the address the command reads from /home/someone/.config/local-artifacts/config.json. Start it with \`local-artifacts serve\`, which runs in the foreground until stopped.\n`,
     );
   });
 });

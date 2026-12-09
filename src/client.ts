@@ -7,9 +7,15 @@ import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol
 import { MCP_PATH, originOf, type ListenAddress } from "./config.js";
 import { OPERATIONS, type OperationName } from "./operations.js";
 import type { PreviewSuccess } from "./types.js";
-import { PROGRAM, VERSION, type Invocation } from "./verbs.js";
+import { bareCallLine, PROGRAM, VERSION, type Invocation } from "./verbs.js";
 
 export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
+
+/** Where the command finds the server, and the config file that said so. */
+export interface ServerLocation {
+  endpoint: URL;
+  configPath: string;
+}
 
 export function endpointOf(address: ListenAddress): URL {
   return new URL(`${originOf(address)}${MCP_PATH}`);
@@ -45,25 +51,25 @@ function causeCode(error: unknown): string | undefined {
   return undefined;
 }
 
-function transportFailure(endpoint: URL, error: unknown): string {
+function transportFailure({ endpoint, configPath }: ServerLocation, error: unknown): string {
   if (causeCode(error) === "ECONNREFUSED") {
-    return `${PROGRAM} is not running at ${endpoint.origin}. Start it with \`${PROGRAM} serve\`, which runs in the foreground until stopped.`;
+    return `${PROGRAM} is not running at ${endpoint.origin}, the address the command reads from ${configPath}. Start it with \`${bareCallLine("serve")}\`, which runs in the foreground until stopped.`;
   }
   return `${PROGRAM} at ${endpoint.origin} failed: ${error instanceof Error ? error.message : String(error)}`;
 }
 
 /**
- * Run a client verb against the server at `endpoint` and return the exit
+ * Run a client verb against the server at `server` and return the exit
  * code. The answer goes to `out`; a refusal or failure goes to `err`.
  */
 export async function runClient(
   invocation: ClientInvocation,
-  endpoint: URL,
+  server: ServerLocation,
   { out, err }: { out: Writable; err: Writable },
 ): Promise<number> {
   const client = new Client({ name: PROGRAM, version: VERSION });
   try {
-    await client.connect(new StreamableHTTPClientTransport(endpoint));
+    await client.connect(new StreamableHTTPClientTransport(server.endpoint));
     const { verb } = invocation;
     const result = await client.request(
       { method: "tools/call", params: { name: OPERATIONS[verb].tool, arguments: invocation.arguments } },
@@ -76,13 +82,13 @@ export async function runClient(
     }
     const answer = printedAnswer(verb, text);
     if (answer === undefined) {
-      err.write(`${PROGRAM} at ${endpoint.origin} sent an answer it cannot read: ${text}\n`);
+      err.write(`${PROGRAM} at ${server.endpoint.origin} sent an answer it cannot read: ${text}\n`);
       return 1;
     }
     out.write(`${answer}\n`);
     return 0;
   } catch (error: unknown) {
-    err.write(`${transportFailure(endpoint, error)}\n`);
+    err.write(`${transportFailure(server, error)}\n`);
     return 1;
   } finally {
     await client.close();

@@ -77,12 +77,17 @@ function flagsOf(verb: VerbName): Readonly<Record<string, Flag>> {
   return verb === "serve" ? SERVE.flags : {};
 }
 
+/** The command line that runs `verb` with no optional flag. */
+export function bareCallLine(verb: VerbName): string {
+  return [PROGRAM, verb, ...placeholdersOf(verb)].join(" ");
+}
+
 /** The exact command line a verb accepts, as an agent should type it. */
 export function callLine(verb: VerbName): string {
   const flags = Object.entries(flagsOf(verb)).map(([name, flag]) =>
     flag.kind === "switch" ? `[--${name}]` : `[--${name} <${flag.placeholder}>]`,
   );
-  return [PROGRAM, verb, ...placeholdersOf(verb), ...flags].join(" ");
+  return [bareCallLine(verb), ...flags].join(" ");
 }
 
 function usageOf(verb: VerbName): string {

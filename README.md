@@ -122,7 +122,7 @@ A bare `local-artifacts` prints the usage lines and exits non-zero.
 
 ## Command
 
-The command is a client of the running server, so an agent in any harness with a shell can preview a page with no MCP registration. It asks the server's `/mcp` endpoint, at the host and port in the config file, and prints what the MCP tools answer.
+The command is a client of the running server, so an agent in any harness with a shell can preview a page with no MCP registration. It asks the server's `/mcp` endpoint, at the host and port in the config file, and prints what the MCP tools answer. `serve` flags do not reach the command: to run the server on another port or host, set `port` or `host` in the config file.
 
 | Command | Prints |
 |---|---|
