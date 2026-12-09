@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -55,6 +55,9 @@ describe("the command and MCP", () => {
     sourceRoot = await mkdtemp(path.join(os.tmpdir(), "local-artifacts-client-"));
     await writeFile(path.join(sourceRoot, "doc.md"), "# hi\n");
     await writeFile(path.join(sourceRoot, "page.html"), "<h1>hi</h1>\n");
+    // The listing orders files by mtime, and two files written back to back can share one.
+    await utimes(path.join(sourceRoot, "doc.md"), 1_000, 1_000);
+    await utimes(path.join(sourceRoot, "page.html"), 2_000, 2_000);
     tableDir = await mkdtemp(path.join(os.tmpdir(), "local-artifacts-client-table-"));
 
     const config: Config = {
