@@ -1,24 +1,32 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
+import { hostOf, portOf, type ServeFlags } from "./config.js";
 import { PROGRAM } from "./manifest.js";
-import { isOperation, OPERATIONS, operationNames, type OperationName } from "./operations.js";
+import { OPERATIONS, operationNames, type OperationName } from "./operations.js";
 
 /** What a flag's value is, once read from its word. */
 interface FlagValues {
   port: number;
-  text: string;
+  host: string;
   switch: boolean;
 }
 
-type Flag =
-  | { kind: "port" | "text"; short: string; placeholder: string }
-  | { kind: "switch"; short: string };
+type Flag = {
+  [K in keyof FlagValues]: K extends "switch"
+    ? { kind: K; short: string }
+    : { kind: K; short: string; placeholder: string };
+}[keyof FlagValues];
+
+/** A flag whose value has type `V`. */
+type FlagFor<V> = Extract<
+  Flag,
+  { kind: { [K in keyof FlagValues]: FlagValues[K] extends V ? K : never }[keyof FlagValues] }
+>;
 
 /** The value of a flag of each kind, or undefined when the word is not one. */
 const FLAG_READERS: { [K in keyof FlagValues]: (raw: unknown) => FlagValues[K] | undefined } = {
-  port: (raw) =>
-    typeof raw === "string" && /^\d+$/.test(raw) && Number(raw) <= 65535 ? Number(raw) : undefined,
-  text: (raw) => (typeof raw === "string" ? raw : undefined),
+  port: (raw) => (typeof raw === "string" && /^\d+$/.test(raw) ? portOf(Number(raw)) : undefined),
+  host: hostOf,
   switch: (raw) => (typeof raw === "boolean" ? raw : undefined),
 };
 
@@ -26,15 +34,15 @@ const SERVE = {
   summary: "Start the server. Flags override the config file.",
   flags: {
     port: { kind: "port", short: "p", placeholder: "n" },
-    host: { kind: "text", short: "h", placeholder: "host" },
+    host: { kind: "host", short: "h", placeholder: "host" },
     tailscale: { kind: "switch", short: "t" },
   },
-} as const satisfies { summary: string; flags: Readonly<Record<string, Flag>> };
-
-/** Overrides `serve` takes on its command line; each beats the config file. */
-export type ServeFlags = {
-  -readonly [K in keyof typeof SERVE.flags]?: FlagValues[(typeof SERVE.flags)[K]["kind"]];
+} as const satisfies {
+  summary: string;
+  flags: { readonly [K in keyof Required<ServeFlags>]: FlagFor<Required<ServeFlags>[K]> };
 };
+
+export type { ServeFlags };
 
 export type VerbName = OperationName | "serve";
 

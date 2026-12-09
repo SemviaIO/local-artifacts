@@ -5,7 +5,6 @@ import node_os from "node:os";
 import node_path from "node:path";
 
 import type { Config, SourceConfig } from "./types.js";
-import type { ServeFlags } from "./verbs.js";
 
 const VALID_PREFIX = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
@@ -219,14 +218,37 @@ export function originOf({ host, port }: ListenAddress): string {
   return `http://${literal}:${port}`;
 }
 
+/** The URL of the MCP endpoint of a server listening at `address`. */
+export function endpointOf(address: ListenAddress): URL {
+  return new URL(`${originOf(address)}${MCP_PATH}`);
+}
+
+/**
+ * `raw` as a port to listen on and dial, or undefined when it is not one.
+ * Port 0 is refused: the server would bind a random port that no client knows.
+ */
+export function portOf(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 65535
+    ? raw
+    : undefined;
+}
+
+/** `raw` as a host to listen on and dial, or undefined when it is not one. */
+export function hostOf(raw: unknown): string | undefined {
+  return typeof raw === "string" && (isIP(raw) !== 0 || VALID_HOSTNAME.test(raw)) ? raw : undefined;
+}
+
+/** Overrides `serve` takes on its command line; each beats the config file. */
+export type ServeFlags = Partial<Pick<Config, "port" | "host" | "tailscale">>;
+
 function listenAddressOf(raw: RawConfig | undefined): ListenAddress {
-  const host = raw?.host ?? DEFAULT_HOST;
-  const port = raw?.port ?? DEFAULT_PORT;
-  if (typeof host !== "string" || (isIP(host) === 0 && !VALID_HOSTNAME.test(host))) {
-    throw new Error(`Invalid "host": expected a hostname or IP address, got ${JSON.stringify(host)}`);
+  const host = hostOf(raw?.host ?? DEFAULT_HOST);
+  if (host === undefined) {
+    throw new Error(`Invalid "host": expected a hostname or IP address, got ${JSON.stringify(raw?.host)}`);
   }
-  if (typeof port !== "number" || !Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`Invalid "port": expected an integer from 0 to 65535, got ${JSON.stringify(port)}`);
+  const port = portOf(raw?.port ?? DEFAULT_PORT);
+  if (port === undefined) {
+    throw new Error(`Invalid "port": expected an integer from 1 to 65535, got ${JSON.stringify(raw?.port)}`);
   }
   return { host, port };
 }
@@ -253,8 +275,8 @@ export async function loadConfig(flags: ServeFlags): Promise<Config> {
 
   return {
     sources,
-    port: flags.port ?? address.port,
-    host: flags.host ?? address.host,
-    tailscale: flags.tailscale ?? raw?.tailscale ?? DEFAULT_TAILSCALE,
+    ...address,
+    tailscale: raw?.tailscale ?? DEFAULT_TAILSCALE,
+    ...flags,
   };
 }

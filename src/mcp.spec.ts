@@ -275,6 +275,20 @@ describe("mcp preview", () => {
     expect(listPaths?.description).toContain(".html");
   });
 
+  it("lists a directory that no longer exists as empty", async () => {
+    const gone = path.join(tableDir, "gone");
+    const withGone = await connect(
+      { ...config, sources: [...config.sources, { prefix: "gone", root: gone }] },
+      renderer,
+      aliases,
+    );
+
+    const result = await withGone.callTool({ name: "list_paths", arguments: {} });
+
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain(`${gone}/\n  (empty)`);
+  });
+
   it("requires a string `path` argument on `preview`", async () => {
     const { tools } = await client.listTools();
 

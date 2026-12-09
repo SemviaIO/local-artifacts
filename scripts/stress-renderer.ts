@@ -14,8 +14,7 @@ import { parseArgs } from "node:util";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { endpointOf } from "../src/client.js";
-import { readListenAddress } from "../src/config.js";
+import { endpointOf, readListenAddress } from "../src/config.js";
 import { OPERATIONS, type ArgumentsOf } from "../src/operations.js";
 
 interface Options {

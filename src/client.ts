@@ -7,10 +7,8 @@ import {
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { MCP_PATH, originOf, type ListenAddress } from "./config.js";
 import { PROGRAM, VERSION } from "./manifest.js";
 import { OPERATIONS, type OperationName, type OutputKind } from "./operations.js";
-import type { PreviewSuccess } from "./types.js";
 import { bareCallLine, type Invocation } from "./verbs.js";
 
 export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
@@ -19,10 +17,6 @@ export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
 export interface ServerLocation {
   endpoint: URL;
   configPath: string;
-}
-
-export function endpointOf(address: ListenAddress): URL {
-  return new URL(`${originOf(address)}${MCP_PATH}`);
 }
 
 function textOf(result: CallToolResult): string {
@@ -38,14 +32,19 @@ function textOf(result: CallToolResult): string {
 const PRINTED_ANSWER: { readonly [K in OutputKind]: (text: string) => string | undefined } = {
   text: (text) => text,
   link: (text) => {
-    let answer: Partial<Record<keyof PreviewSuccess, unknown>>;
+    let answer: unknown;
     try {
       answer = JSON.parse(text);
     } catch {
       return undefined;
     }
-    return answer?.status === "ok" &&
+    return typeof answer === "object" &&
+      answer !== null &&
+      "status" in answer &&
+      answer.status === "ok" &&
+      "url" in answer &&
       typeof answer.url === "string" &&
+      "fullUrl" in answer &&
       typeof answer.fullUrl === "string"
       ? answer.url
       : undefined;

@@ -1,5 +1,5 @@
-import { endpointOf, runClient } from "./client.js";
-import { CONFIG_PATH, readListenAddress } from "./config.js";
+import { runClient } from "./client.js";
+import { CONFIG_PATH, endpointOf, readListenAddress } from "./config.js";
 import { PROGRAM } from "./manifest.js";
 import { parseCommand } from "./verbs.js";
 

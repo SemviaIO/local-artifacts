@@ -45,10 +45,6 @@ export const OPERATIONS = {
 
 export type OperationName = keyof typeof OPERATIONS;
 
-export function isOperation(word: string): word is OperationName {
-  return Object.hasOwn(OPERATIONS, word);
-}
-
 export function operationNames(): OperationName[] {
   return Object.keys(OPERATIONS) as OperationName[];
 }

@@ -48,8 +48,6 @@ export function createImplementations(
 
       const isMarkdown = match.relative.endsWith(".md");
 
-      // `.md` is viewed at its extensionless URL; `.html` is served raw at
-      // its own name.
       const viewName = isMarkdown ? match.relative.slice(0, -3) : match.relative;
       const fullUrl = `${viewerUrl}/${match.source.prefix}/${viewName}`;
 
@@ -87,7 +85,10 @@ export function createImplementations(
     async list() {
       const sections: string[] = [];
       for (const source of advertised) {
-        const entries = await listFiles(source.root);
+        const entries = await listFiles(source.root).catch((error: unknown) => {
+          if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+          throw error;
+        });
         const dir = path.resolve(source.root);
         const paths = entries.filter((e) => e.kind === "file").map((f) => path.join(dir, f.path));
         sections.push(
