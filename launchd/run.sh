@@ -35,4 +35,4 @@ if [[ ! -x "$NODE_BIN" ]]; then
   exit 1
 fi
 
-exec "$NODE_BIN" "$SCRIPT_DIR/../dist/main.js"
+exec "$NODE_BIN" "$SCRIPT_DIR/../dist/main.js" serve
