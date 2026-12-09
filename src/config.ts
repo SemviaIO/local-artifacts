@@ -5,6 +5,7 @@ import node_os from "node:os";
 import node_path from "node:path";
 
 import type { Config, SourceConfig } from "./types.js";
+import type { ServeFlags } from "./verbs.js";
 
 const VALID_PREFIX = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
@@ -238,9 +239,6 @@ export function hostOf(raw: unknown): string | undefined {
   return typeof raw === "string" && (isIP(raw) !== 0 || VALID_HOSTNAME.test(raw)) ? raw : undefined;
 }
 
-/** Overrides `serve` takes on its command line; each beats the config file. */
-export type ServeFlags = Partial<Pick<Config, "port" | "host" | "tailscale">>;
-
 function listenAddressOf(raw: RawConfig | undefined): ListenAddress {
   const host = hostOf(raw?.host ?? DEFAULT_HOST);
   if (host === undefined) {
@@ -277,6 +275,11 @@ export async function loadConfig(flags: ServeFlags): Promise<Config> {
     sources,
     ...address,
     tailscale: raw?.tailscale ?? DEFAULT_TAILSCALE,
-    ...flags,
+    ...definedOf(flags),
   };
+}
+
+/** `value` without its keys that hold undefined, so a spread of it overrides only what it sets. */
+function definedOf<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>;
 }

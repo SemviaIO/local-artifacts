@@ -43,7 +43,7 @@ export function createImplementations(
       try {
         await resolveSafePath(match.source.root, match.relative);
       } catch (e) {
-        return { ok: false, refusal: (e as Error).message };
+        return { ok: false, refusal: e instanceof Error ? e.message : String(e) };
       }
 
       const isMarkdown = match.relative.endsWith(".md");
@@ -75,7 +75,10 @@ export function createImplementations(
       try {
         short = await aliases.mint(path.dirname(path.resolve(filePath)));
       } catch (e) {
-        return { ok: false, refusal: `Could not create a short link: ${(e as Error).message}` };
+        return {
+          ok: false,
+          refusal: `Could not create a short link: ${e instanceof Error ? e.message : String(e)}`,
+        };
       }
       const url = `${viewerUrl}/${short.prefix}/${path.basename(viewName)}`;
 

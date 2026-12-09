@@ -8,7 +8,7 @@ import {
 import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { PROGRAM, VERSION } from "./manifest.js";
-import { OPERATIONS, type OperationName, type OutputKind } from "./operations.js";
+import { isPreviewSuccess, OPERATIONS, type OperationName, type OutputKind } from "./operations.js";
 import { bareCallLine, type Invocation } from "./verbs.js";
 
 export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
@@ -38,16 +38,7 @@ const PRINTED_ANSWER: { readonly [K in OutputKind]: (text: string) => string | u
     } catch {
       return undefined;
     }
-    return typeof answer === "object" &&
-      answer !== null &&
-      "status" in answer &&
-      answer.status === "ok" &&
-      "url" in answer &&
-      typeof answer.url === "string" &&
-      "fullUrl" in answer &&
-      typeof answer.fullUrl === "string"
-      ? answer.url
-      : undefined;
+    return isPreviewSuccess(answer) ? answer.url : undefined;
   },
 };
 

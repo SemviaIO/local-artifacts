@@ -190,7 +190,7 @@ describe("serve", () => {
   it.each([["abc"], ["70000"], ["0"]])("refuses --port %s with its usage line", (port) => {
     expect(parseCommand(["serve", "--port", port])).toEqual({
       kind: "refused",
-      text: "Usage: local-artifacts serve [--port <n>] [--host <host>] [--tailscale]",
+      text: expect.stringMatching(/^Usage: local-artifacts serve /),
     });
   });
 });

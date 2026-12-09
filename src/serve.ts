@@ -9,8 +9,8 @@ import { endpointOf, loadConfig, originOf, SHORT_LINKS_PATH } from "./config.js"
 import { registerMcpRoutes } from "./mcp.js";
 import { Renderer } from "./renderer.js";
 import { createApp } from "./server.js";
-import type { ServeFlags } from "./config.js";
 import { PROGRAM } from "./manifest.js";
+import type { ServeFlags } from "./verbs.js";
 
 const execFileAsync = promisify(execFile);
 

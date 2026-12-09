@@ -1,8 +1,9 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
-import { hostOf, portOf, type ServeFlags } from "./config.js";
+import { hostOf, portOf } from "./config.js";
 import { PROGRAM } from "./manifest.js";
 import { OPERATIONS, operationNames, type OperationName } from "./operations.js";
+import type { Config } from "./types.js";
 
 /** What a flag's value is, once read from its word. */
 interface FlagValues {
@@ -39,10 +40,13 @@ const SERVE = {
   },
 } as const satisfies {
   summary: string;
-  flags: { readonly [K in keyof Required<ServeFlags>]: FlagFor<Required<ServeFlags>[K]> };
+  flags: { readonly [K in keyof Config]?: FlagFor<Config[K]> };
 };
 
-export type { ServeFlags };
+/** Overrides `serve` takes on its command line; each beats the config file. */
+export type ServeFlags = {
+  -readonly [K in keyof typeof SERVE.flags]?: FlagValues[(typeof SERVE.flags)[K]["kind"]];
+};
 
 export type VerbName = OperationName | "serve";
 

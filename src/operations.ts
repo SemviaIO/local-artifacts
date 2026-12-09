@@ -14,6 +14,22 @@ export interface Answers {
 
 export type OutputKind = keyof Answers;
 
+/** A check for each field of a `preview` success, kept as a table so a renamed field breaks the build. */
+const PREVIEW_SUCCESS_FIELDS: { readonly [K in keyof PreviewSuccess]-?: (value: unknown) => boolean } = {
+  status: (value) => value === "ok",
+  url: (value) => typeof value === "string",
+  fullUrl: (value) => typeof value === "string",
+};
+
+/** Whether `value`, parsed from the text of a `link` answer, is a `preview` success. */
+export function isPreviewSuccess(value: unknown): value is PreviewSuccess {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.entries(PREVIEW_SUCCESS_FIELDS).every(([field, check]) => check(Reflect.get(value, field)))
+  );
+}
+
 interface OperationRow {
   /** The MCP tool name. */
   tool: string;

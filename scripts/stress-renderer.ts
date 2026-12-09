@@ -15,7 +15,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { endpointOf, readListenAddress } from "../src/config.js";
-import { OPERATIONS, type ArgumentsOf } from "../src/operations.js";
+import { isPreviewSuccess, OPERATIONS, type ArgumentsOf } from "../src/operations.js";
 
 interface Options {
   count: number;
@@ -181,8 +181,8 @@ async function callGetUrl(
 
   const text = parsed.result?.content?.[0]?.text ?? "";
   try {
-    const inner = JSON.parse(text) as { status?: string; url?: string };
-    if (inner.status === "ok" && typeof inner.url === "string") {
+    const inner: unknown = JSON.parse(text);
+    if (isPreviewSuccess(inner)) {
       return { ok: true, url: inner.url };
     }
     return { ok: false, error: `unexpected tool result: ${text.slice(0, 200)}` };
