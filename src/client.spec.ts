@@ -153,3 +153,19 @@ describe("a refused call", () => {
     );
   });
 });
+
+describe("serve", () => {
+  it("passes its flags on as typed values", () => {
+    expect(parseCommand(["serve", "--port", "8080", "-h", "0.0.0.0", "--tailscale"])).toEqual({
+      kind: "run",
+      invocation: { verb: "serve", flags: { port: 8080, host: "0.0.0.0", tailscale: true } },
+    });
+  });
+
+  it.each([["abc"], ["70000"]])("refuses --port %s with its usage line", (port) => {
+    expect(parseCommand(["serve", "--port", port])).toEqual({
+      kind: "refused",
+      text: "Usage: local-artifacts serve [--port <n>] [--host <host>] [--tailscale]",
+    });
+  });
+});

@@ -4,6 +4,7 @@ import node_os from "node:os";
 import node_path from "node:path";
 
 import type { Config, SourceConfig } from "./types.js";
+import type { ServeFlags } from "./verbs.js";
 
 const VALID_PREFIX = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
@@ -199,13 +200,6 @@ async function ensureDirectories(sources: SourceConfig[]) {
       node_fs.mkdir(source.root, { recursive: true }),
     ),
   );
-}
-
-/** Overrides `serve` takes on its command line; each beats the config file. */
-export interface ServeFlags {
-  port?: number;
-  host?: string;
-  tailscale?: boolean;
 }
 
 export interface ListenAddress {

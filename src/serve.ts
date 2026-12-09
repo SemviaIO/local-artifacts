@@ -5,11 +5,11 @@ import os from "node:os";
 import { promisify } from "node:util";
 
 import { AliasTable } from "./aliases.js";
-import { loadConfig, MCP_PATH, originOf, SHORT_LINKS_PATH, type ServeFlags } from "./config.js";
+import { loadConfig, MCP_PATH, originOf, SHORT_LINKS_PATH } from "./config.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { Renderer } from "./renderer.js";
 import { createApp } from "./server.js";
-import { PROGRAM } from "./verbs.js";
+import { PROGRAM, type ServeFlags } from "./verbs.js";
 
 const execFileAsync = promisify(execFile);
 

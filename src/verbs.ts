@@ -1,6 +1,5 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
-import type { ServeFlags } from "./config.js";
 import { isOperation, OPERATIONS, operationNames, type OperationName } from "./operations.js";
 
 export const PROGRAM = "local-artifacts";
@@ -8,18 +7,38 @@ export const PROGRAM = "local-artifacts";
 /** The version the server and the command report to each other over MCP. */
 export const VERSION = "0.1.0";
 
+/** What a flag's value is, once read from its word. */
+interface FlagValues {
+  port: number;
+  text: string;
+  switch: boolean;
+}
+
 type Flag =
-  | { type: "string"; short?: string; value: string }
-  | { type: "boolean"; short?: string };
+  | { kind: "port" | "text"; short: string; placeholder: string }
+  | { kind: "switch"; short: string };
+
+/** The value of a flag of each kind, or undefined when the word is not one. */
+const FLAG_READERS: { [K in keyof FlagValues]: (raw: unknown) => FlagValues[K] | undefined } = {
+  port: (raw) =>
+    typeof raw === "string" && /^\d+$/.test(raw) && Number(raw) <= 65535 ? Number(raw) : undefined,
+  text: (raw) => (typeof raw === "string" ? raw : undefined),
+  switch: (raw) => (typeof raw === "boolean" ? raw : undefined),
+};
 
 const SERVE = {
   summary: "Start the server. Flags override the config file.",
   flags: {
-    port: { type: "string", short: "p", value: "n" },
-    host: { type: "string", short: "h", value: "host" },
-    tailscale: { type: "boolean", short: "t" },
+    port: { kind: "port", short: "p", placeholder: "n" },
+    host: { kind: "text", short: "h", placeholder: "host" },
+    tailscale: { kind: "switch", short: "t" },
   },
 } as const satisfies { summary: string; flags: Readonly<Record<string, Flag>> };
+
+/** Overrides `serve` takes on its command line; each beats the config file. */
+export type ServeFlags = {
+  -readonly [K in keyof typeof SERVE.flags]?: FlagValues[(typeof SERVE.flags)[K]["kind"]];
+};
 
 export type VerbName = OperationName | "serve";
 
@@ -29,7 +48,7 @@ function verbNames(): VerbName[] {
 
 export type Invocation =
   | { verb: OperationName; arguments: Readonly<Record<string, string>> }
-  | ({ verb: "serve" } & ServeFlags);
+  | { verb: "serve"; flags: ServeFlags };
 
 export type Parsed =
   | { kind: "run"; invocation: Invocation }
@@ -53,7 +72,7 @@ function flagsOf(verb: VerbName): Readonly<Record<string, Flag>> {
 /** The exact command line a verb accepts, as an agent should type it. */
 export function callLine(verb: VerbName): string {
   const flags = Object.entries(flagsOf(verb)).map(([name, flag]) =>
-    flag.type === "string" ? `[--${name} <${flag.value}>]` : `[--${name}]`,
+    flag.kind === "switch" ? `[--${name}]` : `[--${name} <${flag.placeholder}>]`,
   );
   return [PROGRAM, verb, ...placeholdersOf(verb), ...flags].join(" ");
 }
@@ -76,12 +95,6 @@ function isVerb(word: string): word is VerbName {
   return word === "serve" || isOperation(word);
 }
 
-type ServeValues = {
-  -readonly [K in keyof typeof SERVE.flags]?: (typeof SERVE.flags)[K] extends { type: "string" }
-    ? string
-    : boolean;
-};
-
 interface VerbArgs {
   values: Record<string, unknown>;
   positionals: string[];
@@ -90,7 +103,10 @@ interface VerbArgs {
 /** The flags and positionals `verb` accepts, or undefined when the words do not fit it. */
 function argsOf(verb: VerbName, words: readonly string[]): VerbArgs | undefined {
   const options: ParseArgsOptionsConfig = Object.fromEntries(
-    Object.entries(flagsOf(verb)).map(([name, flag]) => [name, { type: flag.type, short: flag.short }]),
+    Object.entries(flagsOf(verb)).map(([name, flag]) => [
+      name,
+      { type: flag.kind === "switch" ? "boolean" : "string", short: flag.short },
+    ]),
   );
   try {
     const { values, positionals } = parseArgs({
@@ -107,9 +123,16 @@ function argsOf(verb: VerbName, words: readonly string[]): VerbArgs | undefined 
   }
 }
 
-function portOf(text: string | undefined): number | undefined | "invalid" {
-  if (text === undefined) return undefined;
-  return /^\d+$/.test(text) && Number(text) <= 65535 ? Number(text) : "invalid";
+/** The `serve` flags in `values`, or undefined when one holds a value its kind refuses. */
+function serveFlagsOf(values: Record<string, unknown>): ServeFlags | undefined {
+  const flags: Record<string, unknown> = {};
+  for (const [name, flag] of Object.entries<Flag>(SERVE.flags)) {
+    if (values[name] === undefined) continue;
+    const value = FLAG_READERS[flag.kind](values[name]);
+    if (value === undefined) return undefined;
+    flags[name] = value;
+  }
+  return flags as ServeFlags;
 }
 
 /** Turn the words after the program name into an invocation, or into the text to print instead. */
@@ -129,11 +152,8 @@ export function parseCommand(argv: readonly string[]): Parsed {
 
   if (word === "serve") {
     const args = argsOf(word, rest);
-    const values = args?.values as ServeValues | undefined;
-    const port = portOf(values?.port);
-    if (values === undefined || port === "invalid") return refused;
-    const { host, tailscale } = values;
-    return { kind: "run", invocation: { verb: "serve", port, host, tailscale } };
+    const flags = args === undefined ? undefined : serveFlagsOf(args.values);
+    return flags === undefined ? refused : { kind: "run", invocation: { verb: "serve", flags } };
   }
 
   const args = argsOf(word, rest);

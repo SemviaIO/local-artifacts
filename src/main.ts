@@ -18,7 +18,7 @@ async function main(): Promise<number> {
     // Loaded on demand: fastify, Playwright and the MCP server add about half
     // a second to start-up that the client verbs do not need.
     const { serve } = await import("./serve.js");
-    await serve(invocation);
+    await serve(invocation.flags);
     return 0;
   }
   const endpoint = endpointOf(await readListenAddress());
