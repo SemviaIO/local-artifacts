@@ -56,7 +56,7 @@ async function parseOptions(): Promise<Options> {
       "max-launches": { type: "string", default: "2" },
       "log-path": { type: "string", default: "/tmp/local-artifacts.log" },
       concurrency: { type: "string", default: "1" },
-      endpoint: { type: "string", default: endpointOf(await readListenAddress()).href },
+      endpoint: { type: "string" },
       "work-dir": {
         type: "string",
         default: "/tmp/local-artifacts/stress",
@@ -70,7 +70,7 @@ async function parseOptions(): Promise<Options> {
     maxLaunches: parseNonNegInt("max-launches", String(values["max-launches"])),
     logPath: String(values["log-path"]),
     concurrency: parseNonNegInt("concurrency", String(values.concurrency)),
-    endpoint: String(values.endpoint),
+    endpoint: values.endpoint ?? endpointOf(await readListenAddress()).href,
     workDir: String(values["work-dir"]),
   };
 }
