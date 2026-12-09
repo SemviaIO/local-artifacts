@@ -12,15 +12,15 @@ A local preview host for you and your agent of choice: rendered Markdown with Me
 - Recursive directory browsing — point a source at a tree and navigate it lazily, one directory per request
 - Live reload via Server-Sent Events (SSE) — Markdown pages update when the file changes, HTML pages when anything in their directory changes
 - Tailscale integration for secure remote access
-- MCP server for agent integration: one `preview` call turns an absolute path into a viewer URL
+- Two doors for agents: the `local-artifacts preview <abs-path>` command for any harness with a shell, and an MCP server for clients without one
 - Mermaid syntax validation with error feedback
 - Dark theme UI styled after GitHub
 
 ## Quick start
 
 ```bash
-bash scripts/setup.sh   # install, build, configure git hooks
-node dist/main.js
+bash scripts/setup.sh   # install, build, git hooks, `local-artifacts` on the PATH
+local-artifacts serve
 ```
 
 Open <http://localhost:3333/> in your browser.
@@ -102,9 +102,9 @@ This is the Claude Code session tree, which holds every session's scratchpad, so
 
 > **Note:** In v0.1.0 the `sources` field changed from a `{name: path}` map to a list of `{prefix, root, hidden?}` objects. The old shape is rejected at boot with an error pointing to the new shape.
 
-## CLI flags
+## Server flags
 
-CLI flags override values from the config file.
+`local-artifacts serve` flags override values from the config file.
 
 | Flag | Short | Description | Default |
 |------|-------|-------------|---------|
@@ -115,8 +115,23 @@ CLI flags override values from the config file.
 Example:
 
 ```bash
-node dist/main.js --port 8080 --tailscale
+local-artifacts serve --port 8080 --tailscale
 ```
+
+A bare `local-artifacts` prints the usage lines and exits non-zero.
+
+## Command
+
+The command is a client of the running server, so an agent in any harness with a shell can preview a page with no MCP registration. It asks the server's `/mcp` endpoint, at the host and port in the config file, and prints what the MCP tools answer. `serve` flags do not reach the command: to run the server on another port or host, set `port` or `host` in the config file.
+
+| Command | Prints |
+|---|---|
+| `local-artifacts preview <abs-path>` | The `url` the MCP `preview` tool returns. A refusal (Mermaid errors, a relative path, a path outside the sources, a wrong file type) prints the MCP text on stderr and exits non-zero. |
+| `local-artifacts list` | The `list_paths` text. |
+
+A wrong argument prints the usage line, and `<verb> --help` prints the call line and a summary. With no server at the configured address, the command says so and names `local-artifacts serve`; it does not start one.
+
+`skills/local-artifacts/SKILL.md` teaches the command to an agent in the Agent Skills format. Claude Code, Codex and Gemini CLI read it from their skills directory, for example `~/.claude/skills/local-artifacts/SKILL.md`. Neither this repo nor `scripts/setup.sh` installs it there; link or copy the file into the harness's skills directory. The skill and the MCP `instructions` come from one source, `src/docs.ts`; after a change there, run `pnpm render:skill`, or the test suite fails.
 
 ## MCP integration
 
@@ -128,7 +143,7 @@ Any MCP-compatible agent (Claude Code, Cursor, etc.) can connect to it.
 claude mcp add --transport http --scope user local-artifacts http://127.0.0.1:3333/mcp
 ```
 
-The server also sends MCP `instructions` describing it as a local preview host for Markdown and HTML, so agents find it when they need to preview a page.
+The server also sends MCP `instructions` describing it as a local preview host for Markdown and HTML, so agents find it when they need to preview a page. They come from the same source as the shipped skill.
 
 ### MCP tools
 
@@ -222,7 +237,7 @@ The HTML views use these APIs internally -- the browser fetches markdown via `/a
 ## Development
 
 ```bash
-pnpm dev        # Run with tsx (hot reload)
+pnpm dev        # Run the server with tsx
 pnpm test       # Run the vitest suite
 pnpm build      # Build for production
 pnpm preflight  # typecheck + test + build — the gate before pushing

@@ -14,6 +14,9 @@ import { parseArgs } from "node:util";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { endpointOf, readListenAddress } from "../src/config.js";
+import { isPreviewSuccess, OPERATIONS, type ArgumentsOf } from "../src/operations.js";
+
 interface Options {
   count: number;
   maxLaunches: number;
@@ -45,14 +48,14 @@ function parseNonNegInt(name: string, raw: string): number {
   return n;
 }
 
-function parseOptions(): Options {
+async function parseOptions(): Promise<Options> {
   const { values } = parseArgs({
     options: {
       count: { type: "string", default: "100" },
       "max-launches": { type: "string", default: "2" },
       "log-path": { type: "string", default: "/tmp/local-artifacts.log" },
       concurrency: { type: "string", default: "1" },
-      endpoint: { type: "string", default: "http://127.0.0.1:3333/mcp" },
+      endpoint: { type: "string" },
       "work-dir": {
         type: "string",
         default: "/tmp/local-artifacts/stress",
@@ -66,7 +69,7 @@ function parseOptions(): Options {
     maxLaunches: parseNonNegInt("max-launches", String(values["max-launches"])),
     logPath: String(values["log-path"]),
     concurrency: parseNonNegInt("concurrency", String(values.concurrency)),
-    endpoint: String(values.endpoint),
+    endpoint: values.endpoint ?? endpointOf(await readListenAddress()).href,
     workDir: String(values["work-dir"]),
   };
 }
@@ -134,8 +137,8 @@ async function callGetUrl(
     id,
     method: "tools/call",
     params: {
-      name: "preview",
-      arguments: { path: filePath },
+      name: OPERATIONS.preview.tool,
+      arguments: { path: filePath } satisfies ArgumentsOf<"preview">,
     },
   };
 
@@ -178,8 +181,8 @@ async function callGetUrl(
 
   const text = parsed.result?.content?.[0]?.text ?? "";
   try {
-    const inner = JSON.parse(text) as { status?: string; url?: string };
-    if (inner.status === "ok" && typeof inner.url === "string") {
+    const inner: unknown = JSON.parse(text);
+    if (isPreviewSuccess(inner)) {
       return { ok: true, url: inner.url };
     }
     return { ok: false, error: `unexpected tool result: ${text.slice(0, 200)}` };
@@ -253,7 +256,7 @@ function banner(opts: Options): void {
 }
 
 async function main(): Promise<void> {
-  const opts = parseOptions();
+  const opts = await parseOptions();
   banner(opts);
 
   const startMs = Date.now();

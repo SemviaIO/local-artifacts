@@ -59,3 +59,12 @@ export interface Config {
    */
   tailscaleUrl?: string;
 }
+
+/** What `preview` answers on success, as JSON text in the tool result. */
+export interface PreviewSuccess {
+  status: "ok";
+  /** Short link to the page: `<viewer>/s/<id>/<name>`. */
+  url: string;
+  /** The same page at its full source path. */
+  fullUrl: string;
+}

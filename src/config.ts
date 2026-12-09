@@ -1,12 +1,15 @@
 import { realpathSync } from "node:fs";
+import { isIP } from "node:net";
 import node_fs from "node:fs/promises";
 import node_os from "node:os";
 import node_path from "node:path";
-import node_util from "node:util";
 
 import type { Config, SourceConfig } from "./types.js";
+import type { ServeFlags } from "./verbs.js";
 
 const VALID_PREFIX = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
+
+const VALID_HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
 
 const CONFIG_DIR = node_path.join(node_os.homedir(), ".config", "local-artifacts");
 
@@ -20,6 +23,16 @@ const DEFAULT_SOURCES: SourceConfig[] = [
   { prefix: "claude/plans", root: "~/.claude/plans", hidden: true },
   { prefix: "temp", root: "/tmp/local-artifacts" },
 ];
+
+/** The sources an agent is told about; hidden ones still resolve by absolute path. */
+export function visibleSources(sources: readonly SourceConfig[]): SourceConfig[] {
+  return sources.filter((s) => !s.hidden);
+}
+
+/** The visible default roots as written, `~` unexpanded, so the text names no one machine. */
+export function defaultVisibleRoots(): string[] {
+  return visibleSources(DEFAULT_SOURCES).map((s) => s.root);
+}
 
 /**
  * Claude Code's per-user session tree, which holds every session's
@@ -61,8 +74,8 @@ interface RawSource {
 
 interface RawConfig {
   sources?: unknown;
-  port?: number;
-  host?: string;
+  port?: unknown;
+  host?: unknown;
   tailscale?: boolean;
 }
 
@@ -192,26 +205,60 @@ async function ensureDirectories(sources: SourceConfig[]) {
   );
 }
 
-export function parseArgs() {
-  const { values } = node_util.parseArgs({
-    options: {
-      port: { type: "string", short: "p" },
-      host: { type: "string", short: "h" },
-      tailscale: { type: "boolean", short: "t" },
-    },
-    strict: true,
-  });
-
-  return {
-    port: values.port !== undefined ? Number(values.port) : undefined,
-    host: values.host,
-    tailscale: values.tailscale,
-  };
+export interface ListenAddress {
+  host: string;
+  port: number;
 }
 
-export async function loadConfig(): Promise<Config> {
+/** Where the server mounts its MCP endpoint, below its origin. */
+export const MCP_PATH = "/mcp";
+
+/** The HTTP origin that reaches a server listening at `address`. */
+export function originOf({ host, port }: ListenAddress): string {
+  const literal = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `http://${literal}:${port}`;
+}
+
+/** The URL of the MCP endpoint of a server listening at `address`. */
+export function endpointOf(address: ListenAddress): URL {
+  return new URL(`${originOf(address)}${MCP_PATH}`);
+}
+
+/**
+ * `raw` as a port to listen on and dial, or undefined when it is not one.
+ * Port 0 is refused: the server would bind a random port that no client knows.
+ */
+export function portOf(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 65535
+    ? raw
+    : undefined;
+}
+
+/** `raw` as a host to listen on and dial, or undefined when it is not one. */
+export function hostOf(raw: unknown): string | undefined {
+  return typeof raw === "string" && (isIP(raw) !== 0 || VALID_HOSTNAME.test(raw)) ? raw : undefined;
+}
+
+function listenAddressOf(raw: RawConfig | undefined): ListenAddress {
+  const host = hostOf(raw?.host ?? DEFAULT_HOST);
+  if (host === undefined) {
+    throw new Error(`Invalid "host": expected a hostname or IP address, got ${JSON.stringify(raw?.host)}`);
+  }
+  const port = portOf(raw?.port ?? DEFAULT_PORT);
+  if (port === undefined) {
+    throw new Error(`Invalid "port": expected an integer from 1 to 65535, got ${JSON.stringify(raw?.port)}`);
+  }
+  return { host, port };
+}
+
+/** Where the server listens when no flag says otherwise. */
+export async function readListenAddress(): Promise<ListenAddress> {
+  return listenAddressOf(await readConfigFile());
+}
+
+export async function loadConfig(flags: ServeFlags): Promise<Config> {
   const raw = await readConfigFile();
-  const args = parseArgs();
+  const address = listenAddressOf(raw);
 
   const userSources = parseSources(raw?.sources);
   const sources = withBuiltinSources(userSources);
@@ -226,8 +273,13 @@ export async function loadConfig(): Promise<Config> {
 
   return {
     sources,
-    port: args.port ?? raw?.port ?? DEFAULT_PORT,
-    host: args.host ?? raw?.host ?? DEFAULT_HOST,
-    tailscale: args.tailscale ?? raw?.tailscale ?? DEFAULT_TAILSCALE,
+    ...address,
+    tailscale: raw?.tailscale ?? DEFAULT_TAILSCALE,
+    ...definedOf(flags),
   };
+}
+
+/** `value` without its keys that hold undefined, so a spread of it overrides only what it sets. */
+function definedOf<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>;
 }

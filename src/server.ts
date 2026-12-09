@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import type { AliasResolver } from "./aliases.js";
 import { ALIAS_NAMESPACE } from "./config.js";
 import type { Config, SourceRoute } from "./types.js";
+import { PROGRAM } from "./manifest.js";
 import {
   assetContentType,
   readSourceBytes,
@@ -88,8 +89,7 @@ export function createApp(
   // Host guard — must stay the first hook. A page on any other origin can
   // rebind its hostname to 127.0.0.1 and read this server same-origin; it
   // cannot make the browser send one of our own hostnames as `Host`. Hooks on
-  // the root instance also cover routes registered after `createApp` returns
-  // (the `/mcp` routes in main.ts).
+  // the root instance also cover routes registered after `createApp` returns.
   app.addHook("onRequest", async (request, reply) => {
     if (!allowedHostnames(config).has(request.hostname.toLowerCase())) {
       return reply.code(403).send({
@@ -133,7 +133,7 @@ export function createApp(
   // Root index
   app.get("/", async (request, reply) => {
     void reply.type("text/html");
-    return renderListingPage("local-artifacts", request.nonce, {
+    return renderListingPage(PROGRAM, request.nonce, {
       kind: "rootIndex",
       sources: visiblePrefixes,
     });
