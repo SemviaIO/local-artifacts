@@ -28,7 +28,7 @@ function causeCode(error: unknown): string | undefined {
 
 function transportFailure(endpoint: URL, error: unknown): string {
   if (causeCode(error) === "ECONNREFUSED") {
-    return `${PROGRAM} is not running at ${endpoint.origin}. Start it with: ${PROGRAM} serve`;
+    return `${PROGRAM} is not running at ${endpoint.origin}. Start it with \`${PROGRAM} serve\`, which runs in the foreground until stopped.`;
   }
   return `${PROGRAM} at ${endpoint.origin} failed: ${error instanceof Error ? error.message : String(error)}`;
 }

@@ -122,7 +122,7 @@ describe("the command with no server", () => {
 
     expect(result.code).not.toBe(0);
     expect(result.err).toBe(
-      `local-artifacts is not running at http://127.0.0.1:${port}. Start it with: local-artifacts serve\n`,
+      `local-artifacts is not running at http://127.0.0.1:${port}. Start it with \`local-artifacts serve\`, which runs in the foreground until stopped.\n`,
     );
   });
 });
