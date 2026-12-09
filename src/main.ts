@@ -28,7 +28,7 @@ async function main(): Promise<number> {
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
     process.stderr.write(
-      `${PROGRAM} cannot read the server address from ${CONFIG_PATH}: ${reason}. The file must be JSON, with \`port\` a number and \`host\` a hostname.\n`,
+      `${PROGRAM} cannot read the server address from ${CONFIG_PATH}: ${reason}\n`,
     );
     return 1;
   }

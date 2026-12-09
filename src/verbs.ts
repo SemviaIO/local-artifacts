@@ -92,7 +92,7 @@ function helpOf(verb: VerbName): string {
 }
 
 function isVerb(word: string): word is VerbName {
-  return word === "serve" || isOperation(word);
+  return verbNames().some((verb) => verb === word);
 }
 
 interface VerbArgs {

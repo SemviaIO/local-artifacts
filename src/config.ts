@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { isIP } from "node:net";
 import node_fs from "node:fs/promises";
 import node_os from "node:os";
 import node_path from "node:path";
@@ -7,6 +8,8 @@ import type { Config, SourceConfig } from "./types.js";
 import type { ServeFlags } from "./verbs.js";
 
 const VALID_PREFIX = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
+
+const VALID_HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
 
 const CONFIG_DIR = node_path.join(node_os.homedir(), ".config", "local-artifacts");
 
@@ -71,8 +74,8 @@ interface RawSource {
 
 interface RawConfig {
   sources?: unknown;
-  port?: number;
-  host?: string;
+  port?: unknown;
+  host?: unknown;
   tailscale?: boolean;
 }
 
@@ -217,10 +220,15 @@ export function originOf({ host, port }: ListenAddress): string {
 }
 
 function listenAddressOf(raw: RawConfig | undefined): ListenAddress {
-  return {
-    host: raw?.host ?? DEFAULT_HOST,
-    port: raw?.port ?? DEFAULT_PORT,
-  };
+  const host = raw?.host ?? DEFAULT_HOST;
+  const port = raw?.port ?? DEFAULT_PORT;
+  if (typeof host !== "string" || (isIP(host) === 0 && !VALID_HOSTNAME.test(host))) {
+    throw new Error(`Invalid "host": expected a hostname or IP address, got ${JSON.stringify(host)}`);
+  }
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`Invalid "port": expected an integer from 0 to 65535, got ${JSON.stringify(port)}`);
+  }
+  return { host, port };
 }
 
 /** Where the server listens when no flag says otherwise. */

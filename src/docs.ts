@@ -1,3 +1,4 @@
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defaultVisibleRoots } from "./config.js";
@@ -62,6 +63,11 @@ export const SKILL_PATH = fileURLToPath(
 
 /** The Agent Skills `SKILL.md` that teaches the command, for any machine. */
 export function renderSkill(): string {
+  // Agent Skills requires a skill's `name` to match its directory name.
+  const directory = path.basename(path.dirname(SKILL_PATH));
+  if (directory !== PROGRAM) {
+    throw new Error(`The skill's directory ${directory} must match its name ${PROGRAM}`);
+  }
   const door: Door = { kind: "command", directories: defaultVisibleRoots() };
   const description = `Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under a served directory (by default ${door.directories.join(" or ")}), then run \`${callLine("preview")}\`. Use it to show the user a plan, diagram, mockup or report, or a page that should stay local instead of being published as an Artifact.`;
   return `---

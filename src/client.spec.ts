@@ -123,16 +123,12 @@ describe("the command and MCP", () => {
 
 describe("the command with no server", () => {
   it("says the server is not running, where its address came from, and how to start it", async () => {
-    const probe = net.createServer();
-    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-    const { port } = probe.address() as net.AddressInfo;
-    await new Promise((resolve) => probe.close(resolve));
-
-    const result = await command(["list"], new URL(`http://127.0.0.1:${port}/mcp`));
+    // Port 2 lies below every ephemeral range, so no `listen(0)` in the run can take it.
+    const result = await command(["list"], new URL("http://127.0.0.1:2/mcp"));
 
     expect(result.code).not.toBe(0);
     expect(result.err).toBe(
-      `local-artifacts is not running at http://127.0.0.1:${port}. The command looks for it at the host and port in /home/someone/.config/local-artifacts/config.json, or at the defaults where that file sets none. Start it with \`local-artifacts serve\`, which runs in the foreground until stopped.\n`,
+      `local-artifacts is not running at http://127.0.0.1:2. The command looks for it at the host and port in /home/someone/.config/local-artifacts/config.json, or at the defaults where that file sets none. Start it with \`local-artifacts serve\`, which runs in the foreground until stopped.\n`,
     );
   });
 });

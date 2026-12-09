@@ -7,11 +7,6 @@ import type { Implementations } from "./operations.js";
 import type { Renderer } from "./renderer.js";
 import type { Config, SourceConfig } from "./types.js";
 
-/**
- * The operations only ever call `render`, so they depend on that slice rather
- * than the concrete class. Tests substitute a stub to prove the `.html`
- * branch never reaches Playwright.
- */
 export type ValidatingRenderer = Pick<Renderer, "render">;
 
 /** The operations a server with `config` answers, with links rooted at `viewerUrl`. */
@@ -58,10 +53,8 @@ export function createImplementations(
       const viewName = isMarkdown ? match.relative.slice(0, -3) : match.relative;
       const fullUrl = `${viewerUrl}/${match.source.prefix}/${viewName}`;
 
-      // Only markdown is rendered and validated. Hosted HTML has no
-      // viewer shell and so no `[data-render-status]` sentinel for the
-      // renderer to wait on, and no Mermaid to validate — routing it
-      // through Playwright is what made the tool time out.
+      // Hosted HTML has no viewer shell, so no `[data-render-status]`
+      // sentinel for the renderer to wait on, and no Mermaid to validate.
       if (isMarkdown) {
         // Resolved lexically, not taken from `resolveSafePath`'s return:
         // that value is realpathed, and a source root reached through a
@@ -80,9 +73,6 @@ export function createImplementations(
         }
       }
 
-      // The short link names the file's directory, so every file in one
-      // directory shares an id. Minted only here, once the file has passed
-      // validation.
       let short: SourceConfig;
       try {
         short = await aliases.mint(path.dirname(path.resolve(filePath)));
