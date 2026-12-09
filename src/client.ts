@@ -53,7 +53,7 @@ function causeCode(error: unknown): string | undefined {
 
 function transportFailure({ endpoint, configPath }: ServerLocation, error: unknown): string {
   if (causeCode(error) === "ECONNREFUSED") {
-    return `${PROGRAM} is not running at ${endpoint.origin}, the address the command reads from ${configPath}. Start it with \`${bareCallLine("serve")}\`, which runs in the foreground until stopped.`;
+    return `${PROGRAM} is not running at ${endpoint.origin}. The command looks for it at the host and port in ${configPath}, or at the defaults where that file sets none. Start it with \`${bareCallLine("serve")}\`, which runs in the foreground until stopped.`;
   }
   return `${PROGRAM} at ${endpoint.origin} failed: ${error instanceof Error ? error.message : String(error)}`;
 }
