@@ -8,7 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { AliasTable } from "./aliases.js";
 import { CLAUDE_SESSIONS_ROOT, withBuiltinSources } from "./config.js";
-import { createMcpServer, type ValidatingRenderer } from "./mcp.js";
+import type { ValidatingRenderer } from "./handlers.js";
+import { createMcpServer } from "./mcp.js";
 import type { RenderResult } from "./renderer.js";
 import type { Config } from "./types.js";
 
@@ -274,10 +275,14 @@ describe("mcp preview", () => {
     expect(listPaths?.description).toContain(".html");
   });
 
-  it("exposes `preview` and `list_paths`, with no `get_url` alias", async () => {
+  it("requires a string `path` argument on `preview`", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(["list_paths", "preview"]);
+    const preview = tools.find((t) => t.name === "preview");
+    expect(preview?.inputSchema).toMatchObject({
+      properties: { path: { type: "string" } },
+      required: ["path"],
+    });
   });
 
   it("identifies itself as local-artifacts", () => {

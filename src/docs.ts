@@ -1,17 +1,28 @@
 import { fileURLToPath } from "node:url";
 
 import { defaultVisibleRoots } from "./config.js";
-import { callLine, PROGRAM, VERBS, type ClientVerb } from "./verbs.js";
+import { OPERATIONS, type OperationName } from "./operations.js";
+import { callLine, PROGRAM } from "./verbs.js";
 
 /** Who reads the agent doc, and what that reader can be told. */
 export type Door =
   | { kind: "mcp"; directories: string[]; sessionsRoot?: string; viewerUrl: string }
   | { kind: "command"; directories: string[] };
 
+type McpDoor = Extract<Door, { kind: "mcp" }>;
+
 /** How an agent at `door` invokes `verb`, as inline code. */
-function call(door: Door, verb: ClientVerb): string {
-  return door.kind === "mcp" ? `\`${VERBS[verb].tool}\`` : `\`${callLine(verb)}\``;
+function call(door: Door, verb: OperationName): string {
+  return door.kind === "mcp" ? `\`${OPERATIONS[verb].tool}\`` : `\`${callLine(verb)}\``;
 }
+
+/** The MCP tool description of each operation. */
+export const TOOL_DESCRIPTIONS: { readonly [O in OperationName]: (door: McpDoor) => string } = {
+  preview: (door) =>
+    `Preview a local Markdown, Mermaid, or HTML file (mockups, designs, reports, Claude Code Artifact pages) in the browser: returns "url", a short viewer link, and "fullUrl", the same page at its full path; both live-reload on edit. HTML (.html) returns immediately; its sibling CSS, JS, images and fonts are served, and a fragment with no doctype is wrapped into standards mode. Markdown (.md) is rendered first and its Mermaid diagrams validated — on failure you get an error with details instead of a URL, so fix the file and call again. Directories: ${door.directories.join(", ")}${door.sessionsRoot === undefined ? "" : `, and Claude Code session scratchpads under ${door.sessionsRoot}`}. Viewer: ${door.viewerUrl}`,
+  list: (door) =>
+    `List the Markdown and HTML pages (.md, .html) ready to preview at the top level of each advertised directory, as absolute filesystem paths grouped by directory. Pass one to ${call(door, "preview")} for its URL.`,
+};
 
 function workflow(door: Door): string {
   const reload =

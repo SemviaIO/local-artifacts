@@ -14,6 +14,10 @@ import { parseArgs } from "node:util";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { endpointOf } from "../src/client.js";
+import { readListenAddress } from "../src/config.js";
+import { OPERATIONS, type ArgumentsOf } from "../src/operations.js";
+
 interface Options {
   count: number;
   maxLaunches: number;
@@ -45,14 +49,14 @@ function parseNonNegInt(name: string, raw: string): number {
   return n;
 }
 
-function parseOptions(): Options {
+async function parseOptions(): Promise<Options> {
   const { values } = parseArgs({
     options: {
       count: { type: "string", default: "100" },
       "max-launches": { type: "string", default: "2" },
       "log-path": { type: "string", default: "/tmp/local-artifacts.log" },
       concurrency: { type: "string", default: "1" },
-      endpoint: { type: "string", default: "http://127.0.0.1:3333/mcp" },
+      endpoint: { type: "string", default: endpointOf(await readListenAddress()).href },
       "work-dir": {
         type: "string",
         default: "/tmp/local-artifacts/stress",
@@ -134,8 +138,8 @@ async function callGetUrl(
     id,
     method: "tools/call",
     params: {
-      name: "preview",
-      arguments: { path: filePath },
+      name: OPERATIONS.preview.tool,
+      arguments: { path: filePath } satisfies ArgumentsOf<"preview">,
     },
   };
 
@@ -253,7 +257,7 @@ function banner(opts: Options): void {
 }
 
 async function main(): Promise<void> {
-  const opts = parseOptions();
+  const opts = await parseOptions();
   banner(opts);
 
   const startMs = Date.now();

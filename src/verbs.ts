@@ -1,7 +1,7 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
 import type { ServeFlags } from "./config.js";
-import { isPreviewSuccess, TOOL } from "./types.js";
+import { isOperation, OPERATIONS, operationNames, type OperationName } from "./operations.js";
 
 export const PROGRAM = "local-artifacts";
 
@@ -12,66 +12,23 @@ type Flag =
   | { type: "string"; short?: string; value: string }
   | { type: "boolean"; short?: string };
 
-interface Positional {
-  name: string;
-  /** The tool argument the word fills. */
-  argument: string;
-}
-
-interface VerbRow {
-  summary: string;
-  /** The MCP tool the verb calls on the running server. */
-  tool?: string;
-  /** What the verb prints from the tool's success text, or undefined when the text holds no answer. */
-  answer?: (text: string) => string | undefined;
-  positionals: readonly Positional[];
-  flags: Readonly<Record<string, Flag>>;
-}
-
-function urlOf(text: string): string | undefined {
-  try {
-    const answer: unknown = JSON.parse(text);
-    return isPreviewSuccess(answer) ? answer.url : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export const VERBS = {
-  preview: {
-    summary:
-      "Print the viewer URL of a .md or .html file. For .md, Mermaid errors print instead of a URL.",
-    tool: TOOL.preview,
-    answer: urlOf,
-    positionals: [{ name: "abs-path", argument: "path" }],
-    flags: {},
+const SERVE = {
+  summary: "Start the server. Flags override the config file.",
+  flags: {
+    port: { type: "string", short: "p", value: "n" },
+    host: { type: "string", short: "h", value: "host" },
+    tailscale: { type: "boolean", short: "t" },
   },
-  list: {
-    summary: "Print the .md and .html pages ready to preview, by directory.",
-    tool: TOOL.listPaths,
-    answer: (text) => text,
-    positionals: [],
-    flags: {},
-  },
-  serve: {
-    summary: "Start the server. Flags override the config file.",
-    positionals: [],
-    flags: {
-      port: { type: "string", short: "p", value: "n" },
-      host: { type: "string", short: "h", value: "host" },
-      tailscale: { type: "boolean", short: "t" },
-    },
-  },
-} as const satisfies Record<string, VerbRow>;
+} as const satisfies { summary: string; flags: Readonly<Record<string, Flag>> };
 
-export type VerbName = keyof typeof VERBS;
+export type VerbName = OperationName | "serve";
 
-export type ClientVerb = {
-  [V in VerbName]: (typeof VERBS)[V] extends { tool: string } ? V : never;
-}[VerbName];
+function verbNames(): VerbName[] {
+  return [...operationNames(), "serve"];
+}
 
 export type Invocation =
-  | { verb: ClientVerb; arguments: Readonly<Record<string, string>> }
+  | { verb: OperationName; arguments: Readonly<Record<string, string>> }
   | ({ verb: "serve" } & ServeFlags);
 
 export type Parsed =
@@ -79,13 +36,26 @@ export type Parsed =
   | { kind: "help"; text: string }
   | { kind: "refused"; text: string };
 
+function parametersOf(verb: VerbName): readonly string[] {
+  return verb === "serve" ? [] : Object.keys(OPERATIONS[verb].parameters);
+}
+
+function placeholdersOf(verb: VerbName): string[] {
+  if (verb === "serve") return [];
+  const parameters: Readonly<Record<string, { placeholder: string }>> = OPERATIONS[verb].parameters;
+  return Object.values(parameters).map((p) => `<${p.placeholder}>`);
+}
+
+function flagsOf(verb: VerbName): Readonly<Record<string, Flag>> {
+  return verb === "serve" ? SERVE.flags : {};
+}
+
 /** The exact command line a verb accepts, as an agent should type it. */
 export function callLine(verb: VerbName): string {
-  const row: VerbRow = VERBS[verb];
-  const flags = Object.entries(row.flags).map(([name, flag]) =>
+  const flags = Object.entries(flagsOf(verb)).map(([name, flag]) =>
     flag.type === "string" ? `[--${name} <${flag.value}>]` : `[--${name}]`,
   );
-  return [PROGRAM, verb, ...row.positionals.map((p) => `<${p.name}>`), ...flags].join(" ");
+  return [PROGRAM, verb, ...placeholdersOf(verb), ...flags].join(" ");
 }
 
 function usageOf(verb: VerbName): string {
@@ -93,36 +63,34 @@ function usageOf(verb: VerbName): string {
 }
 
 function usageOfAll(): string {
-  const lines = (Object.keys(VERBS) as VerbName[]).map((verb) => `  ${callLine(verb)}`);
+  const lines = verbNames().map((verb) => `  ${callLine(verb)}`);
   return ["Usage:", ...lines].join("\n");
 }
 
 function helpOf(verb: VerbName): string {
-  return `${callLine(verb)}\n${VERBS[verb].summary}`;
+  const summary = verb === "serve" ? SERVE.summary : OPERATIONS[verb].summary;
+  return `${callLine(verb)}\n${summary}`;
 }
 
 function isVerb(word: string): word is VerbName {
-  return Object.hasOwn(VERBS, word);
+  return word === "serve" || isOperation(word);
 }
 
-type FlagValues<V extends VerbName> = {
-  -readonly [K in keyof (typeof VERBS)[V]["flags"]]?: (typeof VERBS)[V]["flags"][K] extends {
-    type: "string";
-  }
+type ServeValues = {
+  -readonly [K in keyof typeof SERVE.flags]?: (typeof SERVE.flags)[K] extends { type: "string" }
     ? string
     : boolean;
 };
 
-interface VerbArgs<V extends VerbName> {
-  values: FlagValues<V>;
+interface VerbArgs {
+  values: Record<string, unknown>;
   positionals: string[];
 }
 
-/** The flags and positionals the row of `verb` accepts, or undefined when the words do not fit it. */
-function argsOf<V extends VerbName>(verb: V, words: readonly string[]): VerbArgs<V> | undefined {
-  const row: VerbRow = VERBS[verb];
+/** The flags and positionals `verb` accepts, or undefined when the words do not fit it. */
+function argsOf(verb: VerbName, words: readonly string[]): VerbArgs | undefined {
   const options: ParseArgsOptionsConfig = Object.fromEntries(
-    Object.entries(row.flags).map(([name, flag]) => [name, { type: flag.type, short: flag.short }]),
+    Object.entries(flagsOf(verb)).map(([name, flag]) => [name, { type: flag.type, short: flag.short }]),
   );
   try {
     const { values, positionals } = parseArgs({
@@ -131,8 +99,8 @@ function argsOf<V extends VerbName>(verb: V, words: readonly string[]): VerbArgs
       allowPositionals: true,
       strict: true,
     });
-    return positionals.length === row.positionals.length
-      ? { values: values as FlagValues<V>, positionals }
+    return positionals.length === parametersOf(verb).length
+      ? { values, positionals }
       : undefined;
   } catch {
     return undefined;
@@ -148,7 +116,7 @@ function portOf(text: string | undefined): number | undefined | "invalid" {
 export function parseCommand(argv: readonly string[]): Parsed {
   const [word, ...rest] = argv;
   if (word === "--help") {
-    const text = (Object.keys(VERBS) as VerbName[]).map(helpOf).join("\n\n");
+    const text = verbNames().map(helpOf).join("\n\n");
     return { kind: "help", text };
   }
   if (word === undefined || !isVerb(word)) {
@@ -161,17 +129,17 @@ export function parseCommand(argv: readonly string[]): Parsed {
 
   if (word === "serve") {
     const args = argsOf(word, rest);
-    const port = portOf(args?.values.port);
-    if (args === undefined || port === "invalid") return refused;
-    const { host, tailscale } = args.values;
+    const values = args?.values as ServeValues | undefined;
+    const port = portOf(values?.port);
+    if (values === undefined || port === "invalid") return refused;
+    const { host, tailscale } = values;
     return { kind: "run", invocation: { verb: "serve", port, host, tailscale } };
   }
 
   const args = argsOf(word, rest);
   if (args === undefined) return refused;
-  const row: VerbRow = VERBS[word];
   const toolArguments = Object.fromEntries(
-    row.positionals.map((p, i) => [p.argument, args.positionals[i]]),
+    parametersOf(word).map((name, i) => [name, args.positionals[i]]),
   );
   return { kind: "run", invocation: { verb: word, arguments: toolArguments } };
 }

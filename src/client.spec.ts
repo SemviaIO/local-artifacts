@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AliasTable } from "./aliases.js";
 import { runClient } from "./client.js";
-import { registerMcpRoutes, type ValidatingRenderer } from "./mcp.js";
+import type { ValidatingRenderer } from "./handlers.js";
+import { registerMcpRoutes } from "./mcp.js";
 import { createApp } from "./server.js";
 import type { Config } from "./types.js";
 import { parseCommand } from "./verbs.js";

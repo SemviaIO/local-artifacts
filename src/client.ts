@@ -5,9 +5,11 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { MCP_PATH, originOf, type ListenAddress } from "./config.js";
-import { PROGRAM, VERBS, VERSION, type ClientVerb, type Invocation } from "./verbs.js";
+import { OPERATIONS, type OperationName } from "./operations.js";
+import type { PreviewSuccess } from "./types.js";
+import { PROGRAM, VERSION, type Invocation } from "./verbs.js";
 
-export type ClientInvocation = Extract<Invocation, { verb: ClientVerb }>;
+export type ClientInvocation = Extract<Invocation, { verb: OperationName }>;
 
 export function endpointOf(address: ListenAddress): URL {
   return new URL(`${originOf(address)}${MCP_PATH}`);
@@ -16,6 +18,24 @@ export function endpointOf(address: ListenAddress): URL {
 function textOf(result: CallToolResult): string {
   const block = result.content.find((b) => b.type === "text");
   return block?.type === "text" ? block.text : "";
+}
+
+/**
+ * What the command prints from an operation's success text, or undefined when
+ * the text is not the answer the operation declares. The running server can
+ * be another build than the command, so a `link` answer is checked, not trusted.
+ */
+function printedAnswer(operation: OperationName, text: string): string | undefined {
+  if (OPERATIONS[operation].output === "text") return text;
+  let answer: Partial<Record<keyof PreviewSuccess, unknown>>;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  return answer?.status === "ok" && typeof answer.url === "string" && typeof answer.fullUrl === "string"
+    ? answer.url
+    : undefined;
 }
 
 function causeCode(error: unknown): string | undefined {
@@ -44,9 +64,9 @@ export async function runClient(
   const client = new Client({ name: PROGRAM, version: VERSION });
   try {
     await client.connect(new StreamableHTTPClientTransport(endpoint));
-    const row = VERBS[invocation.verb];
+    const { verb } = invocation;
     const result = await client.request(
-      { method: "tools/call", params: { name: row.tool, arguments: invocation.arguments } },
+      { method: "tools/call", params: { name: OPERATIONS[verb].tool, arguments: invocation.arguments } },
       CallToolResultSchema,
     );
     const text = textOf(result);
@@ -54,7 +74,7 @@ export async function runClient(
       err.write(`${text}\n`);
       return 1;
     }
-    const answer = row.answer(text);
+    const answer = printedAnswer(verb, text);
     if (answer === undefined) {
       err.write(`${PROGRAM} at ${endpoint.origin} sent an answer it cannot read: ${text}\n`);
       return 1;
