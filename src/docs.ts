@@ -51,7 +51,7 @@ export const SKILL_PATH = fileURLToPath(
 /** The Agent Skills `SKILL.md` that teaches the command, for any machine. */
 export function renderSkill(): string {
   const door: Door = { kind: "command", directories: defaultVisibleRoots() };
-  const description = `Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under ${door.directories.join(" or ")}, then run \`${callLine("preview")}\`.`;
+  const description = `Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under ${door.directories.join(" or ")}, then run \`${callLine("preview")}\`. Use it to show the user a plan, diagram, mockup or report, or a page that should stay local instead of being published as an Artifact.`;
   return `---
 name: ${PROGRAM}
 description: ${JSON.stringify(description)}

@@ -1,6 +1,6 @@
 ---
 name: local-artifacts
-description: "Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under ~/plans or /tmp/local-artifacts, then run `local-artifacts preview <abs-path>`."
+description: "Preview a local Markdown (Mermaid diagrams validated) or HTML page in the browser and get its viewer URL: write the file under ~/plans or /tmp/local-artifacts, then run `local-artifacts preview <abs-path>`. Use it to show the user a plan, diagram, mockup or report, or a page that should stay local instead of being published as an Artifact."
 ---
 
 local-artifacts is a local preview host. It serves Markdown (Mermaid diagrams rendered and validated) and HTML pages (mockups, designs, reports, Claude Code Artifact pages) to a browser, with live reload. Multi-file HTML works: CSS, JS, images, fonts and JSON beside the page are served too, and a fragment page with no doctype is wrapped into standards mode, as claude.ai does at publish time.
