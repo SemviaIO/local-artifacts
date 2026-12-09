@@ -213,6 +213,9 @@ export interface ListenAddress {
   port: number;
 }
 
+/** Where the server mounts its MCP endpoint, below its origin. */
+export const MCP_PATH = "/mcp";
+
 /** The HTTP origin that reaches a server listening at `address`. */
 export function originOf({ host, port }: ListenAddress): string {
   const literal = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;

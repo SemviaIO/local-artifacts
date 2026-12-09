@@ -10,7 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AliasTable } from "./aliases.js";
-import { runClient, type ClientInvocation } from "./client.js";
+import { runClient } from "./client.js";
 import { registerMcpRoutes, type ValidatingRenderer } from "./mcp.js";
 import { createApp } from "./server.js";
 import type { Config } from "./types.js";
@@ -31,7 +31,12 @@ function sink(): { stream: Writable; text: () => string } {
   return { stream, text: () => chunks.join("") };
 }
 
-async function command(invocation: ClientInvocation, endpoint: URL) {
+async function command(argv: string[], endpoint: URL) {
+  const parsed = parseCommand(argv);
+  if (parsed.kind !== "run" || parsed.invocation.verb === "serve") {
+    throw new Error(`not a client call: ${argv.join(" ")}`);
+  }
+  const invocation = parsed.invocation;
   const out = sink();
   const err = sink();
   const code = await runClient(invocation, endpoint, { out: out.stream, err: err.stream });
@@ -87,7 +92,7 @@ describe("the command and MCP", () => {
       const fromMcp = await mcpText("preview", { path: filePath });
       const { url } = JSON.parse(fromMcp.text) as { url: string };
 
-      expect(await command({ verb: "preview", path: filePath }, endpoint)).toEqual({
+      expect(await command(["preview", filePath], endpoint)).toEqual({
         code: 0,
         out: `${url}\n`,
         err: "",
@@ -96,14 +101,14 @@ describe("the command and MCP", () => {
 
     const refusal = await mcpText("preview", { path: "doc.md" });
     expect(refusal.isError).toBe(true);
-    expect(await command({ verb: "preview", path: "doc.md" }, endpoint)).toEqual({
+    expect(await command(["preview", "doc.md"], endpoint)).toEqual({
       code: 1,
       out: "",
       err: `${refusal.text}\n`,
     });
 
     const listing = await mcpText("list_paths", {});
-    expect(await command({ verb: "list" }, endpoint)).toEqual({
+    expect(await command(["list"], endpoint)).toEqual({
       code: 0,
       out: `${listing.text}\n`,
       err: "",
@@ -118,7 +123,7 @@ describe("the command with no server", () => {
     const { port } = probe.address() as net.AddressInfo;
     await new Promise((resolve) => probe.close(resolve));
 
-    const result = await command({ verb: "list" }, new URL(`http://127.0.0.1:${port}/mcp`));
+    const result = await command(["list"], new URL(`http://127.0.0.1:${port}/mcp`));
 
     expect(result.code).not.toBe(0);
     expect(result.err).toBe(

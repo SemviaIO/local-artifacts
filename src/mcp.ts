@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { AliasMinter } from "./aliases.js";
 import { TOOL, type Config, type PreviewSuccess, type SourceConfig } from "./types.js";
-import { CLAUDE_SESSIONS_PREFIX, originOf, visibleSources } from "./config.js";
+import { CLAUDE_SESSIONS_PREFIX, MCP_PATH, originOf, visibleSources } from "./config.js";
 import { renderAgentDoc } from "./docs.js";
 import {
   isServedFile,
@@ -20,6 +20,7 @@ import {
   resolveSafePath,
 } from "./fs.js";
 import type { Renderer } from "./renderer.js";
+import { PROGRAM, VERSION } from "./verbs.js";
 
 /**
  * The MCP layer only ever calls `render`, so it depends on that slice rather
@@ -56,7 +57,7 @@ export function createMcpServer(
   });
 
   const server = new Server(
-    { name: "local-artifacts", version: "0.1.0" },
+    { name: PROGRAM, version: VERSION },
     { capabilities: { tools: {} }, instructions },
   );
 
@@ -241,7 +242,7 @@ export function registerMcpRoutes(
   aliases: AliasMinter,
   renderer: () => ValidatingRenderer | undefined,
 ): void {
-  app.post("/mcp", async (request, reply) => {
+  app.post(MCP_PATH, async (request, reply) => {
     const ready = renderer();
     if (!ready) {
       void reply.code(503);
@@ -274,6 +275,6 @@ export function registerMcpRoutes(
       id: null,
     };
   };
-  app.get("/mcp", methodNotAllowed);
-  app.delete("/mcp", methodNotAllowed);
+  app.get(MCP_PATH, methodNotAllowed);
+  app.delete(MCP_PATH, methodNotAllowed);
 }

@@ -431,7 +431,6 @@ describe("host guard", () => {
 
     config = configFor(sourceRoot);
     app = createApp(config, NO_ALIASES);
-    // Registered after createApp returns, standing in for /mcp.
     app.get("/late", async () => "late route");
     app.post("/late", async () => "late route");
     await app.ready();

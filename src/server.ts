@@ -88,8 +88,7 @@ export function createApp(
   // Host guard — must stay the first hook. A page on any other origin can
   // rebind its hostname to 127.0.0.1 and read this server same-origin; it
   // cannot make the browser send one of our own hostnames as `Host`. Hooks on
-  // the root instance also cover routes registered after `createApp` returns
-  // (the `/mcp` routes).
+  // the root instance also cover routes registered after `createApp` returns.
   app.addHook("onRequest", async (request, reply) => {
     if (!allowedHostnames(config).has(request.hostname.toLowerCase())) {
       return reply.code(403).send({

@@ -2,30 +2,20 @@ import type { Writable } from "node:stream";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { originOf, type ListenAddress } from "./config.js";
-import { PROGRAM, VERBS, type Invocation } from "./verbs.js";
+import { MCP_PATH, originOf, type ListenAddress } from "./config.js";
+import { PROGRAM, VERBS, VERSION, type ClientVerb, type Invocation } from "./verbs.js";
 
-export type ClientInvocation = Exclude<Invocation, { verb: "serve" }>;
+export type ClientInvocation = Extract<Invocation, { verb: ClientVerb }>;
 
 export function endpointOf(address: ListenAddress): URL {
-  return new URL(`${originOf(address)}/mcp`);
+  return new URL(`${originOf(address)}${MCP_PATH}`);
 }
 
-function textOf(result: Record<string, unknown>): string {
-  const blocks = result.content as { type: string; text?: string }[] | undefined;
-  return blocks?.find((b) => b.type === "text")?.text ?? "";
-}
-
-function previewUrl(text: string): string | undefined {
-  try {
-    const answer: unknown = JSON.parse(text);
-    return typeof answer === "object" && answer !== null && "url" in answer && typeof answer.url === "string"
-      ? answer.url
-      : undefined;
-  } catch {
-    return undefined;
-  }
+function textOf(result: CallToolResult): string {
+  const block = result.content.find((b) => b.type === "text");
+  return block?.type === "text" ? block.text : "";
 }
 
 function causeCode(error: unknown): string | undefined {
@@ -51,21 +41,22 @@ export async function runClient(
   endpoint: URL,
   { out, err }: { out: Writable; err: Writable },
 ): Promise<number> {
-  const client = new Client({ name: PROGRAM, version: "0.1.0" });
+  const client = new Client({ name: PROGRAM, version: VERSION });
   try {
     await client.connect(new StreamableHTTPClientTransport(endpoint));
-    const result = await client.callTool({
-      name: VERBS[invocation.verb].tool,
-      arguments: invocation.verb === "preview" ? { path: invocation.path } : {},
-    });
+    const row = VERBS[invocation.verb];
+    const result = await client.request(
+      { method: "tools/call", params: { name: row.tool, arguments: invocation.arguments } },
+      CallToolResultSchema,
+    );
     const text = textOf(result);
     if (result.isError) {
       err.write(`${text}\n`);
       return 1;
     }
-    const answer = invocation.verb === "preview" ? previewUrl(text) : text;
+    const answer = row.answer(text);
     if (answer === undefined) {
-      err.write(`${PROGRAM} at ${endpoint.origin} answered without a URL: ${text}\n`);
+      err.write(`${PROGRAM} at ${endpoint.origin} sent an answer it cannot read: ${text}\n`);
       return 1;
     }
     out.write(`${answer}\n`);

@@ -1,20 +1,40 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
 import type { ServeFlags } from "./config.js";
-import { TOOL } from "./types.js";
+import { isPreviewSuccess, TOOL } from "./types.js";
 
 export const PROGRAM = "local-artifacts";
+
+/** The version the server and the command report to each other over MCP. */
+export const VERSION = "0.1.0";
 
 type Flag =
   | { type: "string"; short?: string; value: string }
   | { type: "boolean"; short?: string };
 
+interface Positional {
+  name: string;
+  /** The tool argument the word fills. */
+  argument: string;
+}
+
 interface VerbRow {
   summary: string;
   /** The MCP tool the verb calls on the running server. */
   tool?: string;
-  positionals: readonly string[];
+  /** What the verb prints from the tool's success text, or undefined when the text holds no answer. */
+  answer?: (text: string) => string | undefined;
+  positionals: readonly Positional[];
   flags: Readonly<Record<string, Flag>>;
+}
+
+function urlOf(text: string): string | undefined {
+  try {
+    const answer: unknown = JSON.parse(text);
+    return isPreviewSuccess(answer) ? answer.url : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export const VERBS = {
@@ -22,12 +42,14 @@ export const VERBS = {
     summary:
       "Print the viewer URL of a .md or .html file. For .md, Mermaid errors print instead of a URL.",
     tool: TOOL.preview,
-    positionals: ["abs-path"],
+    answer: urlOf,
+    positionals: [{ name: "abs-path", argument: "path" }],
     flags: {},
   },
   list: {
     summary: "Print the .md and .html pages ready to preview, by directory.",
     tool: TOOL.listPaths,
+    answer: (text) => text,
     positionals: [],
     flags: {},
   },
@@ -49,8 +71,7 @@ export type ClientVerb = {
 }[VerbName];
 
 export type Invocation =
-  | { verb: "preview"; path: string }
-  | { verb: "list" }
+  | { verb: ClientVerb; arguments: Readonly<Record<string, string>> }
   | ({ verb: "serve" } & ServeFlags);
 
 export type Parsed =
@@ -64,7 +85,7 @@ export function callLine(verb: VerbName): string {
   const flags = Object.entries(row.flags).map(([name, flag]) =>
     flag.type === "string" ? `[--${name} <${flag.value}>]` : `[--${name}]`,
   );
-  return [PROGRAM, verb, ...row.positionals.map((p) => `<${p}>`), ...flags].join(" ");
+  return [PROGRAM, verb, ...row.positionals.map((p) => `<${p.name}>`), ...flags].join(" ");
 }
 
 function usageOf(verb: VerbName): string {
@@ -138,21 +159,19 @@ export function parseCommand(argv: readonly string[]): Parsed {
   }
   const refused: Parsed = { kind: "refused", text: usageOf(word) };
 
-  switch (word) {
-    case "preview": {
-      const args = argsOf(word, rest);
-      return args
-        ? { kind: "run", invocation: { verb: "preview", path: args.positionals[0] } }
-        : refused;
-    }
-    case "list":
-      return argsOf(word, rest) ? { kind: "run", invocation: { verb: "list" } } : refused;
-    case "serve": {
-      const args = argsOf(word, rest);
-      const port = portOf(args?.values.port);
-      if (args === undefined || port === "invalid") return refused;
-      const { host, tailscale } = args.values;
-      return { kind: "run", invocation: { verb: "serve", port, host, tailscale } };
-    }
+  if (word === "serve") {
+    const args = argsOf(word, rest);
+    const port = portOf(args?.values.port);
+    if (args === undefined || port === "invalid") return refused;
+    const { host, tailscale } = args.values;
+    return { kind: "run", invocation: { verb: "serve", port, host, tailscale } };
   }
+
+  const args = argsOf(word, rest);
+  if (args === undefined) return refused;
+  const row: VerbRow = VERBS[word];
+  const toolArguments = Object.fromEntries(
+    row.positionals.map((p, i) => [p.argument, args.positionals[i]]),
+  );
+  return { kind: "run", invocation: { verb: word, arguments: toolArguments } };
 }

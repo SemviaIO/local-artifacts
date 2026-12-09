@@ -131,7 +131,7 @@ The command is a client of the running server, so an agent in any harness with a
 
 A wrong argument prints the usage line, and `<verb> --help` prints the call line and a summary. With no server at the configured address, the command says so and names `local-artifacts serve`; it does not start one.
 
-`skills/local-artifacts/SKILL.md` teaches the command to an agent in the Agent Skills format. Claude Code, Codex and Gemini CLI read it from their skills directory, for example `~/.claude/skills/local-artifacts/SKILL.md`. The skill and the MCP `instructions` come from one source, `src/docs.ts`; after a change there, run `pnpm render:skill`, or the test suite fails.
+`skills/local-artifacts/SKILL.md` teaches the command to an agent in the Agent Skills format. Claude Code, Codex and Gemini CLI read it from their skills directory, for example `~/.claude/skills/local-artifacts/SKILL.md`. Neither this repo nor `scripts/setup.sh` installs it there; link or copy the file into the harness's skills directory. The skill and the MCP `instructions` come from one source, `src/docs.ts`; after a change there, run `pnpm render:skill`, or the test suite fails.
 
 ## MCP integration
 

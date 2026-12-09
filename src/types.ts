@@ -60,17 +60,25 @@ export interface Config {
   tailscaleUrl?: string;
 }
 
-/** What `preview` answers on success, as JSON text in the tool result. */
 /** The MCP tools the server registers, by the name a client calls. */
 export const TOOL = {
   preview: "preview",
   listPaths: "list_paths",
 } as const;
 
+/** What `preview` answers on success, as JSON text in the tool result. */
 export interface PreviewSuccess {
   status: "ok";
   /** Short link to the page: `<viewer>/s/<id>/<name>`. */
   url: string;
   /** The same page at its full source path. */
   fullUrl: string;
+}
+
+export function isPreviewSuccess(value: unknown): value is PreviewSuccess {
+  if (typeof value !== "object" || value === null) return false;
+  const fields: Partial<Record<keyof PreviewSuccess, unknown>> = value;
+  return (
+    fields.status === "ok" && typeof fields.url === "string" && typeof fields.fullUrl === "string"
+  );
 }
