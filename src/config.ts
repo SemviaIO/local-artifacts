@@ -2,7 +2,6 @@ import { realpathSync } from "node:fs";
 import node_fs from "node:fs/promises";
 import node_os from "node:os";
 import node_path from "node:path";
-import node_util from "node:util";
 
 import type { Config, SourceConfig } from "./types.js";
 
@@ -192,26 +191,33 @@ async function ensureDirectories(sources: SourceConfig[]) {
   );
 }
 
-export function parseArgs() {
-  const { values } = node_util.parseArgs({
-    options: {
-      port: { type: "string", short: "p" },
-      host: { type: "string", short: "h" },
-      tailscale: { type: "boolean", short: "t" },
-    },
-    strict: true,
-  });
+/** Overrides `serve` takes on its command line; each beats the config file. */
+export interface ServeFlags {
+  port?: number;
+  host?: string;
+  tailscale?: boolean;
+}
 
+export interface ListenAddress {
+  host: string;
+  port: number;
+}
+
+function listenAddressOf(raw: RawConfig | undefined): ListenAddress {
   return {
-    port: values.port !== undefined ? Number(values.port) : undefined,
-    host: values.host,
-    tailscale: values.tailscale,
+    host: raw?.host ?? DEFAULT_HOST,
+    port: raw?.port ?? DEFAULT_PORT,
   };
 }
 
-export async function loadConfig(): Promise<Config> {
+/** Where the server listens when no flag says otherwise. */
+export async function readListenAddress(): Promise<ListenAddress> {
+  return listenAddressOf(await readConfigFile());
+}
+
+export async function loadConfig(flags: ServeFlags): Promise<Config> {
   const raw = await readConfigFile();
-  const args = parseArgs();
+  const address = listenAddressOf(raw);
 
   const userSources = parseSources(raw?.sources);
   const sources = withBuiltinSources(userSources);
@@ -226,8 +232,8 @@ export async function loadConfig(): Promise<Config> {
 
   return {
     sources,
-    port: args.port ?? raw?.port ?? DEFAULT_PORT,
-    host: args.host ?? raw?.host ?? DEFAULT_HOST,
-    tailscale: args.tailscale ?? raw?.tailscale ?? DEFAULT_TAILSCALE,
+    port: flags.port ?? address.port,
+    host: flags.host ?? address.host,
+    tailscale: flags.tailscale ?? raw?.tailscale ?? DEFAULT_TAILSCALE,
   };
 }

@@ -9,9 +9,9 @@
   },
   "scripts": {
     "build": "tsup",
-    "dev": "tsx src/main.ts",
-    "start": "node dist/main.js",
-    "start:tailscale": "node dist/main.js --tailscale",
+    "dev": "tsx src/main.ts serve",
+    "start": "node dist/main.js serve",
+    "start:tailscale": "node dist/main.js serve --tailscale",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preflight": "pnpm typecheck && pnpm test && pnpm build && ./scripts/stamp-preflight.sh",

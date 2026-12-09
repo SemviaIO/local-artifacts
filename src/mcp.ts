@@ -1,13 +1,16 @@
 import path from "node:path";
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+
 import type { AliasMinter } from "./aliases.js";
-import type { Config, SourceConfig } from "./types.js";
+import type { Config, PreviewSuccess, SourceConfig } from "./types.js";
 import { CLAUDE_SESSIONS_PREFIX } from "./config.js";
 import {
   isServedFile,
@@ -201,8 +204,9 @@ export function createMcpServer(
         const url = `${viewerUrl()}/${short.prefix}/${path.basename(viewName)}`;
 
         // One success shape for both formats, so callers parse one thing.
+        const success: PreviewSuccess = { status: "ok", url, fullUrl };
         return {
-          content: [{ type: "text", text: JSON.stringify({ status: "ok", url, fullUrl }) }],
+          content: [{ type: "text", text: JSON.stringify(success) }],
         };
       }
 
@@ -235,4 +239,51 @@ export function createMcpServer(
   });
 
   return server;
+}
+
+/**
+ * Mount the stateless MCP endpoint at `/mcp`. `renderer` answers undefined
+ * until the server can render, and calls made before then get a 503.
+ */
+export function registerMcpRoutes(
+  app: FastifyInstance,
+  config: Config,
+  aliases: AliasMinter,
+  renderer: () => ValidatingRenderer | undefined,
+): void {
+  app.post("/mcp", async (request, reply) => {
+    const ready = renderer();
+    if (!ready) {
+      void reply.code(503);
+      return { jsonrpc: "2.0", error: { code: -32000, message: "Server starting up" }, id: null };
+    }
+
+    const body = request.body as Record<string, unknown>;
+
+    const server = createMcpServer(config, ready, aliases);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+    await server.connect(transport);
+
+    await transport.handleRequest(request.raw, reply.raw, body);
+
+    request.raw.on("close", () => {
+      void transport.close();
+      void server.close();
+    });
+
+    void reply.hijack();
+  });
+
+  const methodNotAllowed = async (_request: FastifyRequest, reply: FastifyReply) => {
+    void reply.code(405);
+    return {
+      jsonrpc: "2.0",
+      error: { code: -32000, message: "Method not allowed." },
+      id: null,
+    };
+  };
+  app.get("/mcp", methodNotAllowed);
+  app.delete("/mcp", methodNotAllowed);
 }
